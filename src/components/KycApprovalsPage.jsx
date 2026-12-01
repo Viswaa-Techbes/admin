@@ -172,17 +172,17 @@ export function KycApprovalsPage() {
       ) : (
         <div style={{ display: "grid", gap: 16 }}>
           {technicians.map((tech) => (
-            <Card key={tech._id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 16 }}>
-              <div>
+            <Card key={tech._id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", padding: 16 }}>
+              <div style={{ flex: 1, minWidth: 260 }}>
                 <h3 style={{ margin: 0 }}>{tech.name}</h3>
                 <p style={{ margin: "4px 0", color: "#64748b", fontSize: 14 }}>{tech.email} • {tech.mobileNumber}</p>
-                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
                   {tech.skills?.map(skill => (
                     <span key={skill} style={{ padding: "2px 8px", background: "#f1f5f9", borderRadius: 12, fontSize: 12 }}>{skill}</span>
                   ))}
                 </div>
               </div>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", flexShrink: 0 }}>
                 <button
                   type="button"
                   onClick={() => handleToggleAccountApproval(tech)}
