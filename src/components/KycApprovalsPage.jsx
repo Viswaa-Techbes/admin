@@ -119,6 +119,20 @@ export function KycApprovalsPage() {
     }
   };
 
+  const handleToggleAccountApproval = async (tech) => {
+    const nextApproved = !Boolean(tech.isApproved);
+    try {
+      await apiFetch(`/api/v2/admin/employees/${tech._id}/approve`, {
+        method: "PATCH",
+        body: { isApproved: nextApproved },
+      });
+      alert(nextApproved ? "Account approved!" : "Account approval revoked.");
+      fetchPendingKyc();
+    } catch (err) {
+      alert("Error updating account approval: " + err.message);
+    }
+  };
+
   const getDoc = (tech, key) => {
     if (tech?.kycDocuments && tech.kycDocuments[key] && tech.kycDocuments[key].url) {
       return tech.kycDocuments[key];
@@ -168,7 +182,25 @@ export function KycApprovalsPage() {
                   ))}
                 </div>
               </div>
-              <ActionBtn label="Review Documents" primary onClick={() => setSelectedTech(tech)} />
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => handleToggleAccountApproval(tech)}
+                  style={{
+                    border: "none",
+                    borderRadius: 8,
+                    padding: "8px 14px",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    background: tech.isApproved ? "#fee2e2" : "#16a34a",
+                    color: tech.isApproved ? "#b91c1c" : "#ffffff",
+                  }}
+                >
+                  {tech.isApproved ? "Revoke Approval" : "Approve Account"}
+                </button>
+                <ActionBtn label="Review Documents" primary onClick={() => setSelectedTech(tech)} />
+              </div>
             </Card>
           ))}
         </div>

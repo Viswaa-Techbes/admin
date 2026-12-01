@@ -355,6 +355,23 @@ export function EmployeeManagementPage() {
     }
   }
 
+  async function toggleAccountApproval(emp) {
+    const nextApproved = !Boolean(emp.isApproved);
+    try {
+      const { payload } = await apiFetch(`/api/v2/admin/employees/${emp._id || emp.id}/approve`, {
+        method: "PATCH",
+        body: { isApproved: nextApproved }
+      });
+      alert(payload?.message || (nextApproved ? "Account approved" : "Account approval revoked"));
+      await refreshUsers();
+      if (employeeDetails && (employeeDetails._id === emp._id || employeeDetails.id === emp.id)) {
+        setEmployeeDetails((prev) => prev ? { ...prev, isApproved: nextApproved } : prev);
+      }
+    } catch (err) {
+      alert("Error updating approval: " + err.message);
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     try {
@@ -515,16 +532,45 @@ export function EmployeeManagementPage() {
                 </span>
               </td>
               <td style={TD_STYLE}>
-                <span style={{
-                  padding: "4px 8px", borderRadius: 6, fontSize: 11, fontWeight: 700,
-                  background: (u.employeeStatus || u.status) === 'Active' ? '#dcfce7' : '#fee2e2',
-                  color: (u.employeeStatus || u.status) === 'Active' ? '#15803d' : '#b91c1c'
-                }}>
-                  {u.employeeStatus || 'Active'}
-                </span>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  <span style={{
+                    padding: "4px 8px", borderRadius: 6, fontSize: 11, fontWeight: 700,
+                    background: (u.employeeStatus || u.status) === 'Active' ? '#dcfce7' : '#fee2e2',
+                    color: (u.employeeStatus || u.status) === 'Active' ? '#15803d' : '#b91c1c'
+                  }}>
+                    {u.employeeStatus || 'Active'}
+                  </span>
+                  {['technician', 'manager'].includes(u.role) && (
+                    <span style={{
+                      padding: "4px 8px", borderRadius: 6, fontSize: 11, fontWeight: 700,
+                      background: u.isApproved ? '#dbeafe' : '#fef3c7',
+                      color: u.isApproved ? '#1d4ed8' : '#b45309'
+                    }}>
+                      {u.isApproved ? 'Approved' : 'Pending Approval'}
+                    </span>
+                  )}
+                </div>
               </td>
               <td style={TD_STYLE}>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  {['technician', 'manager'].includes(u.role) && (
+                    <button
+                      type="button"
+                      onClick={() => toggleAccountApproval(u)}
+                      style={{
+                        border: "none",
+                        borderRadius: 6,
+                        padding: "4px 10px",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        background: u.isApproved ? "#fee2e2" : "#16a34a",
+                        color: u.isApproved ? "#b91c1c" : "#ffffff",
+                      }}
+                    >
+                      {u.isApproved ? "Revoke Approval" : "Approve Account"}
+                    </button>
+                  )}
                   <button title="View Profile" onClick={() => viewEmployeeProfile(u)} style={{ border: "none", background: "none", cursor: "pointer", color: "#6366f1", fontSize: 12, fontWeight: 700 }}>Profile</button>
                   <button title="Edit" onClick={() => startEdit(u)} style={{ border: "none", background: "none", cursor: "pointer", color: "#64748b" }}><EditIcon /></button>
                   <button title="Reset Password" onClick={() => openResetPasswordModal(u)} style={{ border: "none", background: "none", cursor: "pointer", color: "#d97706", display: "inline-flex", alignItems: "center", justifyContent: "center" }}><KeyIcon /></button>
@@ -649,6 +695,15 @@ export function EmployeeManagementPage() {
                     }}>
                       {(employeeDetails.employeeStatus || 'Active') === 'Active' ? "Disable Employee" : "Enable Employee"}
                     </button>
+                    {['technician', 'manager'].includes(employeeDetails.role) && (
+                      <button type="button" onClick={() => toggleAccountApproval(employeeDetails)} style={{
+                        border: "none", borderRadius: 12, fontWeight: 700, padding: "10px 16px", cursor: "pointer",
+                        background: employeeDetails.isApproved ? '#fee2e2' : '#16a34a',
+                        color: employeeDetails.isApproved ? '#b91c1c' : '#ffffff'
+                      }}>
+                        {employeeDetails.isApproved ? "Revoke Approval" : "Approve Account"}
+                      </button>
+                    )}
                     <button type="button" onClick={() => setModalTab("jobs")} style={{ border: "1px solid #cbd5e1", borderRadius: 12, background: "#fff", color: "#475569", fontWeight: 700, padding: "10px 16px", cursor: "pointer" }}>View Job History</button>
                     <button type="button" onClick={() => setModalTab("performance")} style={{ border: "1px solid #cbd5e1", borderRadius: 12, background: "#fff", color: "#475569", fontWeight: 700, padding: "10px 16px", cursor: "pointer" }}>View Performance History</button>
                   </div>
@@ -2711,6 +2766,7 @@ export function AttendancePage() {
   const [monthData, setMonthData] = useState([]);
   const [loadingMonth, setLoadingMonth] = useState(false);
   const [viewDate, setViewDate] = useState(new Date());
+  const [lightboxSelfie, setLightboxSelfie] = useState(null);
 
   // Auto-refresh today's attendance every 15 seconds
   useEffect(() => {
@@ -2856,9 +2912,54 @@ export function AttendancePage() {
       {view === "table" && (
         <DataCard loading={loadingToday} error={errorToday} empty={!todayList.length} emptyText="No staff activity today.">
           <TableWrapper
-            headers={["Staff Member", "Role", "Status", "Login", "Logout", "Hours", "Actions"]}
+            headers={["Staff Member", "Role", "Status", "Login Selfie & GPS", "Logout Selfie & GPS", "Hours", "Actions"]}
             rows={todayList.map((record) => {
               const isPresent = record.status === "present";
+              const renderShiftProof = (time, selfieUrl, location, label) => {
+                const hasCoords = location && location.lat != null && location.lng != null;
+                const mapHref = hasCoords ? `https://www.google.com/maps?q=${location.lat},${location.lng}` : null;
+                return (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 180 }}>
+                    {selfieUrl ? (
+                      <img
+                        src={selfieUrl}
+                        alt={`${record.name} ${label} selfie`}
+                        onClick={() => setLightboxSelfie({ url: selfieUrl, title: `${record.name} — ${label} Selfie`, location })}
+                        style={{
+                          width: 40,
+                          height: 40,
+                          borderRadius: 8,
+                          objectFit: "cover",
+                          border: "1px solid #cbd5e1",
+                          cursor: "pointer",
+                          flexShrink: 0,
+                        }}
+                      />
+                    ) : (
+                      <div style={{
+                        width: 40, height: 40, borderRadius: 8, background: "#f1f5f9",
+                        border: "1px dashed #cbd5e1", display: "flex", alignItems: "center",
+                        justifyContent: "center", fontSize: 10, color: "#94a3b8", flexShrink: 0,
+                      }}>No img</div>
+                    )}
+                    <div style={{ fontSize: 11, lineHeight: 1.35 }}>
+                      <div style={{ fontWeight: 700, color: "#0f172a" }}>
+                        {time ? new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "—"}
+                      </div>
+                      {location?.address && (
+                        <div style={{ color: "#475569", maxWidth: 160, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={location.address}>
+                          {location.address}
+                        </div>
+                      )}
+                      {mapHref && (
+                        <a href={mapHref} target="_blank" rel="noopener noreferrer" style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none", fontSize: 10 }}>
+                          📍 Map ({Number(location.lat).toFixed(4)}, {Number(location.lng).toFixed(4)})
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                );
+              };
               return (
                 <tr key={record.id || record.userId} style={{ borderBottom: "1px solid #f8fafc" }}>
                   <td style={TD_STYLE}><div style={{ fontWeight: 700 }}>{record.name}</div></td>
@@ -2868,8 +2969,8 @@ export function AttendancePage() {
                       {record.status.toUpperCase()}
                     </span>
                   </td>
-                  <td style={TD_STYLE}>{record.loginTime ? new Date(record.loginTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "—"}</td>
-                  <td style={TD_STYLE}>{record.logoutTime ? new Date(record.logoutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "—"}</td>
+                  <td style={TD_STYLE}>{renderShiftProof(record.loginTime, record.loginSelfieUrl, record.loginLocation, "Login")}</td>
+                  <td style={TD_STYLE}>{renderShiftProof(record.logoutTime, record.logoutSelfieUrl, record.logoutLocation, "Logout")}</td>
                   <td style={TD_STYLE}>{record.workingHours || 0}h</td>
                   <td style={TD_STYLE}>
                     <select 
@@ -2886,6 +2987,33 @@ export function AttendancePage() {
             })}
           />
         </DataCard>
+      )}
+
+      {lightboxSelfie && (
+        <Modal open={!!lightboxSelfie} onClose={() => setLightboxSelfie(null)} title={lightboxSelfie.title}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+            <img
+              src={lightboxSelfie.url}
+              alt={lightboxSelfie.title}
+              style={{ maxWidth: "100%", maxHeight: "65vh", borderRadius: 12, objectFit: "contain", border: "1px solid #e2e8f0" }}
+            />
+            {lightboxSelfie.location?.address && (
+              <div style={{ fontSize: 13, color: "#334155", textAlign: "center" }}>
+                📍 {lightboxSelfie.location.address}
+              </div>
+            )}
+            {lightboxSelfie.location?.lat != null && lightboxSelfie.location?.lng != null && (
+              <a
+                href={`https://www.google.com/maps?q=${lightboxSelfie.location.lat},${lightboxSelfie.location.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ fontSize: 13, color: "#2563eb", fontWeight: 700 }}
+              >
+                Open GPS Location in Google Maps
+              </a>
+            )}
+          </div>
+        </Modal>
       )}
     </div>
   );
@@ -3381,18 +3509,27 @@ export function ServiceRequestsPage() {
     );
   }
 
-  function WorksheetProofSection({ worksheet, expenses = [], booking, onPreviewImage }) {
-    const beforePhotos = (worksheet?.beforePhotos && worksheet.beforePhotos.length > 0)
-      ? worksheet.beforePhotos
-      : (booking?.beforePhotos || []);
-    const afterPhotos = (worksheet?.afterPhotos && worksheet.afterPhotos.length > 0)
-      ? worksheet.afterPhotos
-      : (booking?.afterPhotos || []);
-    const observations = worksheet?.technicianObservations || booking?.technicianObservations;
-    const customerSignature = worksheet?.customerSignatureUrl || booking?.customerSignature;
-    const technicianSignature = worksheet?.technicianSignatureUrl || booking?.technicianSignature;
+  function resolveMediaUrl(url) {
+    if (!url || typeof url !== "string") return url;
+    if (url.startsWith("/uploads/")) return `https://api.techbes.co.in${url}`;
+    return url;
+  }
 
-    if (!worksheet && (!expenses || !expenses.length) && !beforePhotos.length && !afterPhotos.length) return null;
+  function WorksheetProofSection({ worksheet, expenses = [], booking, onPreviewImage }) {
+    const beforePhotos = ((worksheet?.beforePhotos && worksheet.beforePhotos.length > 0)
+      ? worksheet.beforePhotos
+      : (booking?.beforePhotos || [])).map(resolveMediaUrl);
+    const duringPhotos = ((worksheet?.duringPhotos && worksheet.duringPhotos.length > 0)
+      ? worksheet.duringPhotos
+      : (booking?.duringPhotos || [])).map(resolveMediaUrl);
+    const afterPhotos = ((worksheet?.afterPhotos && worksheet.afterPhotos.length > 0)
+      ? worksheet.afterPhotos
+      : (booking?.afterPhotos || [])).map(resolveMediaUrl);
+    const observations = worksheet?.technicianObservations || booking?.technicianObservations;
+    const customerSignature = resolveMediaUrl(worksheet?.customerSignatureUrl || booking?.customerSignature);
+    const technicianSignature = resolveMediaUrl(worksheet?.technicianSignatureUrl || booking?.technicianSignature);
+
+    if (!worksheet && (!expenses || !expenses.length) && !beforePhotos.length && !duringPhotos.length && !afterPhotos.length) return null;
 
     return (
       <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 14, padding: 18, marginBottom: 16 }}>
@@ -3425,6 +3562,21 @@ export function ServiceRequestsPage() {
               {beforePhotos.map((url, i) => (
                 <div key={i} onClick={() => onPreviewImage && onPreviewImage(url)} style={{ cursor: "pointer", position: "relative" }} title="Click to view full photo">
                   <img src={url} alt={`Before ${i + 1}`} style={{ width: 84, height: 84, objectFit: "cover", borderRadius: 8, border: "1px solid #cbd5e1", transition: "transform 0.15s" }} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {duringPhotos.length > 0 && (
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#64748b", textTransform: "uppercase", marginBottom: 6 }}>
+              During Work Photos ({duringPhotos.length})
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {duringPhotos.map((url, i) => (
+                <div key={i} onClick={() => onPreviewImage && onPreviewImage(url)} style={{ cursor: "pointer", position: "relative" }} title="Click to view full photo">
+                  <img src={url} alt={`During ${i + 1}`} style={{ width: 84, height: 84, objectFit: "cover", borderRadius: 8, border: "1px solid #cbd5e1", transition: "transform 0.15s" }} />
                 </div>
               ))}
             </div>
@@ -3498,8 +3650,32 @@ export function ServiceRequestsPage() {
                           {expStatus}
                         </span>
                       </div>
-                      {exp.receiptUrl && (
+                      {exp.receiptUrl && !exp.startMeterPhotoUrl && (
                         <span onClick={() => onPreviewImage && onPreviewImage(exp.receiptUrl)} style={{ fontSize: 11, color: "#4f46e5", textDecoration: "underline", cursor: "pointer" }}>View Receipt</span>
+                      )}
+                      {(exp.startMeterPhotoUrl || exp.endMeterPhotoUrl || exp.totalKm != null) && (
+                        <div style={{ marginTop: 6, padding: 8, background: "#fff", borderRadius: 8, border: "1px solid #e2e8f0" }}>
+                          <div style={{ fontSize: 11, color: "#334155", fontWeight: 700, marginBottom: 6 }}>
+                            🚗 {exp.totalKm ?? 0} km ({exp.startKm ?? "—"} km → {exp.endKm ?? "—"} km) • ₹{exp.ratePerKm ?? 5}/km
+                            {(exp.fromLocation || exp.toLocation) && (
+                              <span style={{ fontWeight: 500, color: "#64748b" }}> • {exp.fromLocation || "Start"} → {exp.toLocation || "End"}</span>
+                            )}
+                          </div>
+                          <div style={{ display: "flex", gap: 10 }}>
+                            {exp.startMeterPhotoUrl && (
+                              <div onClick={() => onPreviewImage && onPreviewImage(exp.startMeterPhotoUrl)} style={{ cursor: "pointer", textAlign: "center" }}>
+                                <img src={exp.startMeterPhotoUrl} alt="Start Meter" style={{ width: 64, height: 48, objectFit: "cover", borderRadius: 6, border: "1px solid #cbd5e1" }} />
+                                <div style={{ fontSize: 10, color: "#475569", fontWeight: 600 }}>Start ({exp.startKm} km)</div>
+                              </div>
+                            )}
+                            {exp.endMeterPhotoUrl && (
+                              <div onClick={() => onPreviewImage && onPreviewImage(exp.endMeterPhotoUrl)} style={{ cursor: "pointer", textAlign: "center" }}>
+                                <img src={exp.endMeterPhotoUrl} alt="End Meter" style={{ width: 64, height: 48, objectFit: "cover", borderRadius: 6, border: "1px solid #cbd5e1" }} />
+                                <div style={{ fontSize: 10, color: "#475569", fontWeight: 600 }}>End ({exp.endKm} km)</div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       )}
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -4966,7 +5142,83 @@ export function ReportsPage() {
 }
 
 
-export function SettingsPage() { return <PlaceholderPage title="Settings" />; }
+export function SettingsPage() {
+  const toast = useToast();
+  const [travelRatePerKm, setTravelRatePerKm] = useState("5");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiFetch("/api/v2/admin/settings");
+        if (res?.data?.travelRatePerKm !== undefined) {
+          setTravelRatePerKm(String(res.data.travelRatePerKm));
+        }
+      } catch (err) {
+        toast(err.message || "Failed to load settings", { duration: 4000 });
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [toast]);
+
+  async function handleSave(e) {
+    e.preventDefault();
+    const rate = Number(travelRatePerKm);
+    if (Number.isNaN(rate) || rate < 0 || rate > 500) {
+      toast("Please enter a valid rate between ₹0 and ₹500 per km", { duration: 4000 });
+      return;
+    }
+    try {
+      setSaving(true);
+      const res = await apiFetch("/api/v2/admin/settings", {
+        method: "PUT",
+        body: { travelRatePerKm: rate },
+      });
+      toast(res?.message || "Settings saved!");
+    } catch (err) {
+      toast(err.message || "Failed to save settings", { duration: 4000 });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 20, maxWidth: 680 }}>
+      <PageHeader title="System Settings" subtitle="Configure global rates and operational parameters" />
+      <Card style={{ padding: 24 }}>
+        {loading ? (
+          <div style={{ color: "#64748b" }}>Loading settings...</div>
+        ) : (
+          <form onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <div>
+              <label style={LABEL_STYLE}>Per-KM Travel Allowance Rate (₹/km)</label>
+              <div style={{ fontSize: 12, color: "#64748b", marginTop: 2, marginBottom: 8 }}>
+                Used to auto-calculate technician travel allowance from odometer Start KM and End KM.
+              </div>
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                max="500"
+                value={travelRatePerKm}
+                onChange={(e) => setTravelRatePerKm(e.target.value)}
+                style={{ ...INPUT_STYLE, maxWidth: 220 }}
+                required
+              />
+            </div>
+            <div>
+              <button type="submit" disabled={saving} style={{ ...primaryButton, opacity: saving ? 0.7 : 1 }}>
+                {saving ? "Saving..." : "Save Settings"}
+              </button>
+            </div>
+          </form>
+        )}
+      </Card>
+    </div>
+  );
+}
 
 function PlaceholderPage({ title }) {
   return (
@@ -5641,10 +5893,35 @@ export function TechnicianExpensesPage() {
                   <td style={TD_STYLE}>
                     <div style={{ fontWeight: 600, color: "#0f172a" }}>{e.description}</div>
                     <div style={{ fontSize: 11, color: "#64748b" }}>{e.category || "General"}</div>
+                    {(e.fromLocation || e.toLocation) && (
+                      <div style={{ fontSize: 11, color: "#475569", marginTop: 2 }}>
+                        📍 {e.fromLocation || "Start"} → {e.toLocation || "End"}
+                      </div>
+                    )}
+                    {e.totalKm != null && (
+                      <div style={{ fontSize: 11, fontWeight: 700, color: "#0284c7", marginTop: 2 }}>
+                        Distance: {e.totalKm} km ({e.startKm ?? "—"} → {e.endKm ?? "—"} km @ ₹{e.ratePerKm ?? 5}/km)
+                      </div>
+                    )}
                   </td>
                   <td style={{ ...TD_STYLE, fontWeight: 800, color: "#0f172a" }}>₹{e.amount}</td>
                   <td style={TD_STYLE}>
-                    {e.receiptUrl ? (
+                    {(e.startMeterPhotoUrl || e.endMeterPhotoUrl) ? (
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        {e.startMeterPhotoUrl && (
+                          <div onClick={() => setPreviewUrl(e.startMeterPhotoUrl)} style={{ cursor: "pointer", textAlign: "center" }}>
+                            <img src={e.startMeterPhotoUrl} alt="Start Odometer" style={{ width: 48, height: 38, objectFit: "cover", borderRadius: 6, border: "1px solid #cbd5e1" }} />
+                            <div style={{ fontSize: 9, fontWeight: 700, color: "#475569" }}>Start ({e.startKm} km)</div>
+                          </div>
+                        )}
+                        {e.endMeterPhotoUrl && (
+                          <div onClick={() => setPreviewUrl(e.endMeterPhotoUrl)} style={{ cursor: "pointer", textAlign: "center" }}>
+                            <img src={e.endMeterPhotoUrl} alt="End Odometer" style={{ width: 48, height: 38, objectFit: "cover", borderRadius: 6, border: "1px solid #cbd5e1" }} />
+                            <div style={{ fontSize: 9, fontWeight: 700, color: "#475569" }}>End ({e.endKm} km)</div>
+                          </div>
+                        )}
+                      </div>
+                    ) : e.receiptUrl ? (
                       <button onClick={() => setPreviewUrl(e.receiptUrl)} style={{ border: "1px solid #cbd5e1", background: "#fff", borderRadius: 8, padding: "4px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer", color: "#4f46e5" }}>
                         View Receipt
                       </button>
