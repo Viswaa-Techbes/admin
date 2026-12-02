@@ -788,7 +788,7 @@ export function PenaltiesPage() {
 
       {/* Stats Cards */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
-        <Card>
+        <Card style={{ padding: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div>
               <div style={{ fontSize: 13, color: "#64748b", fontWeight: 600 }}>Total Penalties</div>
@@ -797,7 +797,7 @@ export function PenaltiesPage() {
             <div style={{ width: 44, height: 44, borderRadius: 12, background: "#ede9fe", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>⚠️</div>
           </div>
         </Card>
-        <Card>
+        <Card style={{ padding: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div>
               <div style={{ fontSize: 13, color: "#64748b", fontWeight: 600 }}>Pending Penalties</div>
@@ -806,7 +806,7 @@ export function PenaltiesPage() {
             <div style={{ width: 44, height: 44, borderRadius: 12, background: "#ffe4e6", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>⏳</div>
           </div>
         </Card>
-        <Card>
+        <Card style={{ padding: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div>
               <div style={{ fontSize: 13, color: "#64748b", fontWeight: 600 }}>Total Penalty Amount</div>
@@ -818,7 +818,7 @@ export function PenaltiesPage() {
       </div>
 
       {/* Penalties History List */}
-      <Card>
+      <Card style={{ padding: 20 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
           <SectionHeader title="Penalty Records" />
           <button type="button" onClick={refresh} style={{ ...primaryButton, padding: "8px 14px", fontSize: 12.5 }}>Refresh Data</button>
