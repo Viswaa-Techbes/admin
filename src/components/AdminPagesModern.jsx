@@ -11,6 +11,7 @@ import AdmissionStudentProfilesPage from './admission/StudentProfilesPage';
 import AdmissionPaymentStatusPage from './admission/PaymentStatusPage';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell, LineChart, Line, Legend } from "recharts";
 import { MONTHLY_TREND, SERVICE_DIST, TECH_PERF } from "../lib/data";
+import { KycProofModal } from "./KycApprovalsPage";
 
 const LiveMap = dynamic(() => import('./LiveMap'), { ssr: false });
 const RouteMap = dynamic(() => import('./RouteMap'), { ssr: false });
@@ -233,14 +234,17 @@ function leadRow(lead, index, onDelete, onEdit) {
 
 export function EmployeeManagementPage() {
   const { data: users, loading, error, refresh: refreshUsers } = useApiData("/api/v2/admin/users");
+  const { data: kycCandidates, refresh: refreshKycCandidates } = useApiData("/api/v2/admin/kyc/unregistered-approved");
   const toast = useToast();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [kycModalTech, setKycModalTech] = useState(null);
+  const [selectedKycId, setSelectedKycId] = useState("");
   const [form, setForm] = useState({
     name: "", mobileNumber: "", password: "", role: "technician", specialty: "",
     address: "", pincode: "", skills: "", joiningDate: new Date().toISOString().split('T')[0],
-    employeeStatus: "Active"
+    employeeStatus: "Active", kycId: ""
   });
   const [formError, setFormError] = useState("");
   const [selectedEmployee, setSelectedEmployee] = useState(null);
@@ -407,12 +411,14 @@ export function EmployeeManagementPage() {
       }
       
       await refreshUsers();
+      await refreshKycCandidates();
+      setSelectedKycId("");
       setShowForm(false);
       setEditingId(null);
       setForm({
         name: "", mobileNumber: "", password: "", role: "technician", specialty: "",
         address: "", pincode: "", skills: "", joiningDate: new Date().toISOString().split('T')[0],
-        employeeStatus: "Active"
+        employeeStatus: "Active", kycId: ""
       });
     } catch (err) {
       setFormError(err.message);
@@ -461,6 +467,49 @@ export function EmployeeManagementPage() {
       {showForm && (
         <Card style={{ padding: 20, marginBottom: 20 }}>
           <SectionHeader title={editingId ? "Edit Employee Account" : "Register New Employee"} />
+          {!editingId && (
+            <div style={{ marginBottom: 16, padding: 14, borderRadius: 12, background: "#eff6ff", border: "1px solid #bfdbfe" }}>
+              <label style={{ ...LABEL_STYLE, color: "#1e3a8a", display: "block", marginBottom: 6 }}>
+                Select KYC-Approved Candidate (Auto-Fill)
+              </label>
+              <select
+                value={selectedKycId}
+                onChange={(e) => {
+                  const cid = e.target.value;
+                  setSelectedKycId(cid);
+                  if (!cid) {
+                    setForm((prev) => ({ ...prev, kycId: "" }));
+                    return;
+                  }
+                  const cand = (kycCandidates || []).find((c) => (c.kycId || c.id) === cid);
+                  if (cand) {
+                    setForm((prev) => ({
+                      ...prev,
+                      kycId: cand.kycId || cand.id,
+                      name: cand.fullName || prev.name,
+                      mobileNumber: cand.mobileNumber || prev.mobileNumber,
+                      specialty: cand.specialty || prev.specialty,
+                      address: cand.address || prev.address,
+                      pincode: cand.pincode || prev.pincode,
+                      skills: Array.isArray(cand.skills) ? cand.skills.join(", ") : (cand.skills || prev.skills),
+                    }));
+                  }
+                }}
+                style={{ ...INPUT_STYLE, width: "100%", background: "#fff" }}
+              >
+                <option value="">
+                  {kycCandidates && kycCandidates.length > 0
+                    ? `-- Choose from ${kycCandidates.length} KYC-Approved Candidate(s) --`
+                    : "-- No unregistered KYC-approved candidates available --"}
+                </option>
+                {(kycCandidates || []).map((c) => (
+                  <option key={c.kycId || c.id} value={c.kycId || c.id}>
+                    {c.fullName || "Unnamed"} — {c.mobileNumber} ({c.specialty || (c.skills && c.skills[0]) || "Technician"})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <form onSubmit={handleSubmit} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
             <Field label="Full Name" value={form.name} onChange={(v) => setForm({...form, name: v})} />
             <Field label="Mobile Number" value={form.mobileNumber} onChange={(v) => setForm({...form, mobileNumber: v})} />
@@ -572,6 +621,7 @@ export function EmployeeManagementPage() {
                     </button>
                   )}
                   <button title="View Profile" onClick={() => viewEmployeeProfile(u)} style={{ border: "none", background: "none", cursor: "pointer", color: "#6366f1", fontSize: 12, fontWeight: 700 }}>Profile</button>
+                  <button title="KYC Proofs" onClick={() => setKycModalTech(u)} style={{ border: "1px solid #cbd5e1", borderRadius: 6, padding: "3px 8px", background: "#f8fafc", cursor: "pointer", color: "#334155", fontSize: 11, fontWeight: 700 }}>KYC Proofs</button>
                   <button title="Edit" onClick={() => startEdit(u)} style={{ border: "none", background: "none", cursor: "pointer", color: "#64748b" }}><EditIcon /></button>
                   <button title="Reset Password" onClick={() => openResetPasswordModal(u)} style={{ border: "none", background: "none", cursor: "pointer", color: "#d97706", display: "inline-flex", alignItems: "center", justifyContent: "center" }}><KeyIcon /></button>
                   {u.role !== 'admin' && (
@@ -585,6 +635,9 @@ export function EmployeeManagementPage() {
       </DataCard>
 
       {/* Employee Profile Popup Modal */}
+      {kycModalTech && (
+        <KycProofModal tech={kycModalTech} onClose={() => setKycModalTech(null)} />
+      )}
       {selectedEmployee && (
         <Modal open={!!selectedEmployee} onClose={() => setSelectedEmployee(null)} title={`Employee Profile: ${selectedEmployee.name}`}>
           {loadingDetails ? (
@@ -2758,235 +2811,385 @@ export function TrackingPage() {
 }
 
 export function AttendancePage() {
-  const { data: todayList, loading: loadingToday, error: errorToday, refresh: refreshToday } = useApiData("/api/v2/attendance/today");
-  const { data: users } = useApiData("/api/v2/admin/users");
-  
-  const [selectedUser, setSelectedUser] = useState(null);
-  const [view, setView] = useState("table"); 
-  const [monthData, setMonthData] = useState([]);
-  const [loadingMonth, setLoadingMonth] = useState(false);
-  const [viewDate, setViewDate] = useState(new Date());
-  const [lightboxSelfie, setLightboxSelfie] = useState(null);
+  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dailyList, setDailyList] = useState([]);
+  const [summary, setSummary] = useState({ totalApprovedStaff: 0, presentCount: 0, activeShiftCount: 0, absentCount: 0 });
+  const [loadingDaily, setLoadingDaily] = useState(true);
+  const [errorDaily, setErrorDaily] = useState("");
 
-  // Auto-refresh today's attendance every 15 seconds
+  const [view, setView] = useState("table"); // 'table' | 'calendar'
+  const [viewDate, setViewDate] = useState(new Date());
+  const [matrixData, setMatrixData] = useState({ daysInMonth: 30, staff: [] });
+  const [loadingMatrix, setLoadingMatrix] = useState(false);
+
+  const [lightboxSelfie, setLightboxSelfie] = useState(null);
+  const [shiftDetailModal, setShiftDetailModal] = useState(null);
+
+  const loadDailyAttendance = useCallback(async (dateStr = selectedDate) => {
+    try {
+      setLoadingDaily(true);
+      const res = await apiFetch(`/api/v2/admin/attendance?date=${dateStr}`);
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      setDailyList(rows);
+      if (res?.summary) {
+        setSummary(res.summary);
+      } else {
+        const present = rows.filter((r) => r.status === "present").length;
+        const active = rows.filter((r) => r.isActiveShift).length;
+        setSummary({
+          totalApprovedStaff: rows.length,
+          presentCount: present,
+          activeShiftCount: active,
+          absentCount: rows.length - present,
+        });
+      }
+      setErrorDaily("");
+    } catch (err) {
+      setErrorDaily(err.message || "Failed to load attendance");
+    } finally {
+      setLoadingDaily(false);
+    }
+  }, [selectedDate]);
+
+  const loadMonthlyMatrix = useCallback(async () => {
+    try {
+      setLoadingMatrix(true);
+      const m = viewDate.getMonth() + 1;
+      const y = viewDate.getFullYear();
+      const res = await apiFetch(`/api/v2/admin/attendance/monthly?month=${m}&year=${y}`);
+      if (res?.data) {
+        setMatrixData(res.data);
+      }
+    } catch (err) {
+      console.error("Failed to load monthly matrix:", err);
+    } finally {
+      setLoadingMatrix(false);
+    }
+  }, [viewDate]);
+
   useEffect(() => {
-    const timer = setInterval(refreshToday, 15000);
+    loadDailyAttendance(selectedDate);
+    const timer = setInterval(() => loadDailyAttendance(selectedDate), 20000);
     return () => clearInterval(timer);
-  }, [refreshToday]);
+  }, [selectedDate, loadDailyAttendance]);
+
+  useEffect(() => {
+    if (view === "calendar") {
+      loadMonthlyMatrix();
+    }
+  }, [view, viewDate, loadMonthlyMatrix]);
 
   const currentMonthName = viewDate.toLocaleString("default", { month: "long", year: "numeric" });
-
   const changeMonth = (offset) => {
-    const next = new Date(viewDate.getFullYear(), viewDate.getMonth() + offset, 1);
-    setViewDate(next);
+    setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() + offset, 1));
   };
 
-  async function updateAttendance(record, status, date = null) {
-    if (record.status === status) return;
+  const renderShiftCell = (record, time, selfieUrl, location, label) => {
+    const hasCoords = location && location.lat != null && location.lng != null;
+    const mapHref = location?.mapsUrl || (hasCoords ? `https://www.google.com/maps?q=${location.lat},${location.lng}` : null);
+    const timeStr = time
+      ? new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      : (label === "Logout" && record.isActiveShift ? "Active Shift" : "—");
 
-    try {
-      const uid = record.userId || record._id;
-      const res = await fetch(`/api/v2/attendance/${uid}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status, date })
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || "Failed to update attendance");
-      }
-      await refreshToday();
-      if (selectedUser) {
-        fetchMonthData(selectedUser._id || selectedUser.id);
-      }
-    } catch (e) {
-      alert(e.message);
-    }
-  }
-
-  useEffect(() => {
-    if (selectedUser && view === "calendar") {
-      fetchMonthData(selectedUser._id || selectedUser.id);
-    }
-  }, [selectedUser, view, viewDate]);
-
-  async function fetchMonthData(uid) {
-    try {
-      setLoadingMonth(true);
-      const res = await fetch(`/api/v2/attendance/range?userId=${uid}&month=${viewDate.getMonth() + 1}&year=${viewDate.getFullYear()}`);
-      const payload = await res.json();
-      if (res.ok) setMonthData(payload.data || []);
-    } finally {
-      setLoadingMonth(false);
-    }
-  }
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 190 }}>
+        {selfieUrl ? (
+          <img
+            src={selfieUrl}
+            alt={`${record.name} ${label} selfie`}
+            onClick={() => setLightboxSelfie({ url: selfieUrl, title: `${record.name} — ${label} Selfie`, location, time })}
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 10,
+              objectFit: "cover",
+              border: "1px solid #cbd5e1",
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+          />
+        ) : (
+          <div style={{
+            width: 42, height: 42, borderRadius: 10, background: "#f8fafc",
+            border: "1px dashed #cbd5e1", display: "flex", alignItems: "center",
+            justifyContent: "center", fontSize: 10, color: "#94a3b8", flexShrink: 0,
+          }}>
+            No img
+          </div>
+        )}
+        <div style={{ fontSize: 11.5, lineHeight: 1.35 }}>
+          <div style={{ fontWeight: 700, color: label === "Logout" && record.isActiveShift ? "#059669" : "#0f172a" }}>
+            {timeStr}
+          </div>
+          {location?.address && (
+            <div style={{ color: "#475569", maxWidth: 165, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={location.address}>
+              {location.address}
+            </div>
+          )}
+          {mapHref && (
+            <a href={mapHref} target="_blank" rel="noopener noreferrer" style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none", fontSize: 10.5 }}>
+              📍 Map ({Number(location.lat).toFixed(4)}, {Number(location.lng).toFixed(4)})
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
-    <div>
-      <PageHeader 
-        title="Attendance Management" 
-        subtitle="Daily presence and monthly tracking" 
+    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      <PageHeader
+        title="Attendance & Shift Verification"
+        subtitle="Automatic session-based attendance verified with live selfie, timing & GPS"
         actions={
-          <div style={{ display: "flex", gap: 10 }}>
-            <button onClick={() => setView("table")} style={pillButton(view === "table")}>Table View</button>
-            <button onClick={() => setView("calendar")} style={pillButton(view === "calendar")}>Calendar View</button>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            {view === "table" && (
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                style={{ padding: "7px 12px", borderRadius: 10, border: "1px solid #cbd5e1", fontSize: 13, fontWeight: 600 }}
+              />
+            )}
+            <button type="button" onClick={() => setView("table")} style={pillButton(view === "table")}>Table View</button>
+            <button type="button" onClick={() => setView("calendar")} style={pillButton(view === "calendar")}>Monthly Calendar</button>
           </div>
         }
       />
 
+      {/* Top Summary KPI Bar */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14 }}>
+        <Card style={{ padding: 16, borderLeft: "4px solid #6366f1" }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Total Approved Staff</div>
+          <div style={{ fontSize: 26, fontWeight: 900, color: "#0f172a", marginTop: 4 }}>{summary.totalApprovedStaff}</div>
+        </Card>
+        <Card style={{ padding: 16, borderLeft: "4px solid #10b981" }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Present (Logged In)</div>
+          <div style={{ fontSize: 26, fontWeight: 900, color: "#059669", marginTop: 4 }}>{summary.presentCount}</div>
+        </Card>
+        <Card style={{ padding: 16, borderLeft: "4px solid #3b82f6" }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Active on Shift</div>
+          <div style={{ fontSize: 26, fontWeight: 900, color: "#2563eb", marginTop: 4 }}>{summary.activeShiftCount}</div>
+        </Card>
+        <Card style={{ padding: 16, borderLeft: "4px solid #ef4444" }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Absent</div>
+          <div style={{ fontSize: 26, fontWeight: 900, color: "#dc2626", marginTop: 4 }}>{summary.absentCount}</div>
+        </Card>
+      </div>
+
       {view === "calendar" && (
-        <Card style={{ padding: 20, marginBottom: 20 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-            <SectionHeader title={`Staff Presence Calendar - ${currentMonthName}`} />
-            <div style={{ display: "flex", gap: 8 }}>
-              <button onClick={() => changeMonth(-1)} style={{ ...pillButton(false), padding: "4px 10px" }}>Prev</button>
-              <button onClick={() => setViewDate(new Date())} style={{ ...pillButton(false), padding: "4px 10px" }}>Today</button>
-              <button onClick={() => changeMonth(1)} style={{ ...pillButton(false), padding: "4px 10px" }}>Next</button>
+        <Card style={{ padding: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
+            <SectionHeader title={`Monthly Attendance Matrix — ${currentMonthName}`} />
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 6, background: "#dcfce7", color: "#15803d" }}>P = Present</span>
+              <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 6, background: "#fee2e2", color: "#b91c1c" }}>A = Absent</span>
+              <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 6, background: "#f1f5f9", color: "#64748b" }}>- = Future</span>
+              <button type="button" onClick={() => changeMonth(-1)} style={{ ...pillButton(false), padding: "4px 10px" }}>Prev</button>
+              <button type="button" onClick={() => setViewDate(new Date())} style={{ ...pillButton(false), padding: "4px 10px" }}>Today</button>
+              <button type="button" onClick={() => changeMonth(1)} style={{ ...pillButton(false), padding: "4px 10px" }}>Next</button>
             </div>
-          </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={LABEL_STYLE}>Select Staff Member</label>
-            <select 
-              onChange={(e) => {
-                const u = users.find(x => (x._id || x.id) === e.target.value);
-                setSelectedUser(u);
-              }}
-              style={{ ...INPUT_STYLE, width: "100%", marginTop: 6 }}
-            >
-              <option value="">-- Choose User --</option>
-              {users.map(u => <option key={u._id || u.id} value={u._id || u.id}>{u.name} ({u.role})</option>)}
-            </select>
           </div>
 
-          {selectedUser ? (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 10 }}>
-              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => (
-                <div key={d} style={{ textAlign: "center", fontSize: 12, fontWeight: 800, color: "#64748b", padding: 8 }}>{d}</div>
-              ))}
-              {monthData.map((day) => {
-                const isToday = day.date === new Date().toISOString().split('T')[0];
-                const isFuture = day.status === 'none';
-                return (
-                  <div 
-                    key={day.date} 
-                    onClick={() => {
-                      if (!isFuture) {
-                        const newStatus = day.status === 'present' ? 'absent' : 'present';
-                        // Use a dummy record object for the calendar toggle
-                        updateAttendance({ userId: selectedUser._id || selectedUser.id, status: day.status }, newStatus, day.date);
-                      }
-                    }}
-                    style={{ 
-                      height: 80, 
-                      borderRadius: 12, 
-                      padding: 8,
-                      background: day.status === "present" ? "#dcfce7" : (day.status === "absent" ? "#fee2e2" : "#f8fafc"),
-                      border: isToday ? "2px solid #6366f1" : `1px solid ${day.status === "present" ? "#86efac" : (day.status === "absent" ? "#fecaca" : "#e2e8f0")}`,
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "space-between",
-                      cursor: isFuture ? "default" : "pointer",
-                      opacity: isFuture ? 0.6 : 1,
-                      boxShadow: isToday ? "0 0 10px rgba(99, 102, 241, 0.2)" : "none"
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div style={{ fontSize: 13, fontWeight: 800, color: day.status === "present" ? "#166534" : (day.status === "absent" ? "#991b1b" : "#94a3b8") }}>
-                        {new Date(day.date).getDate()}
-                      </div>
-                      {isToday && <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#6366f1' }} />}
-                    </div>
-                    <div style={{ fontSize: 9, fontWeight: 700, textTransform: "uppercase", color: day.status === "present" ? "#15803d" : (day.status === "absent" ? "#b91c1c" : "#94a3b8") }}>
-                      {day.status === 'none' ? '—' : day.status}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+          {loadingMatrix ? (
+            <div style={{ padding: 40, textAlign: "center", color: "#64748b" }}>Loading monthly attendance matrix...</div>
           ) : (
-            <div style={{ textAlign: "center", padding: 40, color: "#94a3b8" }}>Select a staff member to view their attendance calendar.</div>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
+                <thead>
+                  <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+                    <th style={{ padding: "8px 10px", textAlign: "left", minWidth: 150, position: "sticky", left: 0, background: "#f8fafc" }}>Staff Member</th>
+                    {Array.from({ length: matrixData.daysInMonth || 30 }, (_, i) => i + 1).map((d) => (
+                      <th key={d} style={{ padding: "6px 4px", textAlign: "center", minWidth: 26, color: "#64748b" }}>{d}</th>
+                    ))}
+                    <th style={{ padding: "8px 10px", textAlign: "center", minWidth: 65 }}>Present</th>
+                    <th style={{ padding: "8px 10px", textAlign: "center", minWidth: 70 }}>Hours</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(matrixData.staff || []).map((emp) => (
+                    <tr key={emp.userId} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                      <td style={{ padding: "8px 10px", fontWeight: 700, color: "#0f172a", position: "sticky", left: 0, background: "#fff" }}>
+                        <div>{emp.name}</div>
+                        <div style={{ fontSize: 10, color: "#64748b", textTransform: "uppercase" }}>{emp.role}</div>
+                      </td>
+                      {Array.from({ length: matrixData.daysInMonth || 30 }, (_, i) => String(i + 1).padStart(2, "0")).map((dayKey) => {
+                        const cell = emp.days?.[dayKey];
+                        const st = cell?.status || "future";
+                        const bg = st === "P" ? "#dcfce7" : st === "A" ? "#fee2e2" : "#f1f5f9";
+                        const color = st === "P" ? "#15803d" : st === "A" ? "#b91c1c" : "#94a3b8";
+                        return (
+                          <td key={dayKey} style={{ padding: 3, textAlign: "center" }}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setShiftDetailModal({
+                                  name: emp.name,
+                                  role: emp.role,
+                                  date: cell?.date || `${matrixData.year}-${String(matrixData.month).padStart(2, "0")}-${dayKey}`,
+                                  status: st === "P" ? "present" : "absent",
+                                  loginTime: cell?.loginTime || null,
+                                  logoutTime: cell?.logoutTime || null,
+                                  totalHours: cell?.totalHours || 0,
+                                  loginSelfieUrl: cell?.loginSelfieUrl || "",
+                                  loginLocation: cell?.loginLocation || null,
+                                  logoutSelfieUrl: cell?.logoutSelfieUrl || "",
+                                  logoutLocation: cell?.logoutLocation || null,
+                                })
+                              }
+                              title={`${emp.name} (${cell?.date || dayKey}): ${st === "P" ? "Present" : st === "A" ? "Absent" : "Future"}`}
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: 6,
+                                border: "none",
+                                background: bg,
+                                color,
+                                fontWeight: 800,
+                                fontSize: 10.5,
+                                cursor: "pointer",
+                              }}
+                            >
+                              {st === "future" ? "-" : st}
+                            </button>
+                          </td>
+                        );
+                      })}
+                      <td style={{ padding: "8px 10px", textAlign: "center", fontWeight: 800, color: "#059669" }}>{emp.presentDays}d</td>
+                      <td style={{ padding: "8px 10px", textAlign: "center", fontWeight: 700, color: "#0f172a" }}>{emp.totalHours}h</td>
+                    </tr>
+                  ))}
+                  {(!matrixData.staff || matrixData.staff.length === 0) && (
+                    <tr>
+                      <td colSpan={(matrixData.daysInMonth || 30) + 3} style={{ padding: 30, textAlign: "center", color: "#94a3b8" }}>
+                        No approved staff found.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           )}
         </Card>
       )}
 
       {view === "table" && (
-        <DataCard loading={loadingToday} error={errorToday} empty={!todayList.length} emptyText="No staff activity today.">
+        <DataCard loading={loadingDaily} error={errorDaily} empty={!dailyList.length} emptyText="No approved staff found.">
           <TableWrapper
-            headers={["Staff Member", "Role", "Status", "Login Selfie & GPS", "Logout Selfie & GPS", "Hours", "Actions"]}
-            rows={todayList.map((record) => {
+            headers={["Staff Member & ID", "Role", "Status", "Login (Selfie + Time + GPS)", "Logout (Selfie + Time + GPS)", "Total Hours", "Details"]}
+            rows={dailyList.map((record) => {
               const isPresent = record.status === "present";
-              const renderShiftProof = (time, selfieUrl, location, label) => {
-                const hasCoords = location && location.lat != null && location.lng != null;
-                const mapHref = hasCoords ? `https://www.google.com/maps?q=${location.lat},${location.lng}` : null;
-                return (
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 180 }}>
-                    {selfieUrl ? (
-                      <img
-                        src={selfieUrl}
-                        alt={`${record.name} ${label} selfie`}
-                        onClick={() => setLightboxSelfie({ url: selfieUrl, title: `${record.name} — ${label} Selfie`, location })}
-                        style={{
-                          width: 40,
-                          height: 40,
-                          borderRadius: 8,
-                          objectFit: "cover",
-                          border: "1px solid #cbd5e1",
-                          cursor: "pointer",
-                          flexShrink: 0,
-                        }}
-                      />
-                    ) : (
-                      <div style={{
-                        width: 40, height: 40, borderRadius: 8, background: "#f1f5f9",
-                        border: "1px dashed #cbd5e1", display: "flex", alignItems: "center",
-                        justifyContent: "center", fontSize: 10, color: "#94a3b8", flexShrink: 0,
-                      }}>No img</div>
-                    )}
-                    <div style={{ fontSize: 11, lineHeight: 1.35 }}>
-                      <div style={{ fontWeight: 700, color: "#0f172a" }}>
-                        {time ? new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "—"}
-                      </div>
-                      {location?.address && (
-                        <div style={{ color: "#475569", maxWidth: 160, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={location.address}>
-                          {location.address}
-                        </div>
-                      )}
-                      {mapHref && (
-                        <a href={mapHref} target="_blank" rel="noopener noreferrer" style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none", fontSize: 10 }}>
-                          📍 Map ({Number(location.lat).toFixed(4)}, {Number(location.lng).toFixed(4)})
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                );
-              };
               return (
-                <tr key={record.id || record.userId} style={{ borderBottom: "1px solid #f8fafc" }}>
-                  <td style={TD_STYLE}><div style={{ fontWeight: 700 }}>{record.name}</div></td>
-                  <td style={TD_STYLE}><div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>{record.role}</div></td>
+                <tr key={record.id || record.userId} style={{ borderBottom: "1px solid #f1f5f9" }}>
                   <td style={TD_STYLE}>
-                    <span style={{ padding: "4px 10px", borderRadius: 99, fontSize: 11, fontWeight: 700, background: isPresent ? "#dcfce7" : "#fee2e2", color: isPresent ? "#15803d" : "#b91c1c" }}>
-                      {record.status.toUpperCase()}
+                    <div style={{ fontWeight: 700, color: "#0f172a" }}>{record.name}</div>
+                    <div style={{ fontSize: 11, color: "#64748b" }}>
+                      {record.employeeCode || "—"} {record.mobileNumber ? `• ${record.mobileNumber}` : ""}
+                    </div>
+                  </td>
+                  <td style={TD_STYLE}>
+                    <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>{record.role}</div>
+                  </td>
+                  <td style={TD_STYLE}>
+                    <span style={{
+                      padding: "4px 10px",
+                      borderRadius: 99,
+                      fontSize: 11,
+                      fontWeight: 800,
+                      background: isPresent ? "#dcfce7" : "#fee2e2",
+                      color: isPresent ? "#15803d" : "#b91c1c",
+                    }}>
+                      {isPresent ? "PRESENT" : "ABSENT"}
                     </span>
                   </td>
-                  <td style={TD_STYLE}>{renderShiftProof(record.loginTime, record.loginSelfieUrl, record.loginLocation, "Login")}</td>
-                  <td style={TD_STYLE}>{renderShiftProof(record.logoutTime, record.logoutSelfieUrl, record.logoutLocation, "Logout")}</td>
-                  <td style={TD_STYLE}>{record.workingHours || 0}h</td>
+                  <td style={TD_STYLE}>{renderShiftCell(record, record.loginTime, record.loginSelfieUrl, record.loginLocation, "Login")}</td>
+                  <td style={TD_STYLE}>{renderShiftCell(record, record.logoutTime, record.logoutSelfieUrl, record.logoutLocation, "Logout")}</td>
+                  <td style={{ ...TD_STYLE, fontWeight: 700, color: "#0f172a" }}>{record.totalHours ?? record.workingHours ?? 0}h</td>
                   <td style={TD_STYLE}>
-                    <select 
-                      value={record.status} 
-                      onChange={(e) => updateAttendance(record, e.target.value)}
-                      style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 11, outline: "none" }}
+                    <button
+                      type="button"
+                      onClick={() => setShiftDetailModal(record)}
+                      style={{
+                        border: "1px solid #cbd5e1",
+                        background: "#fff",
+                        borderRadius: 8,
+                        padding: "6px 12px",
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        color: "#4f46e5",
+                        cursor: "pointer",
+                      }}
                     >
-                      <option value="present">Mark Present</option>
-                      <option value="absent">Mark Absent</option>
-                    </select>
+                      View Shift Details
+                    </button>
                   </td>
                 </tr>
               );
             })}
           />
         </DataCard>
+      )}
+
+      {shiftDetailModal && (
+        <Modal open={true} title={`Shift Details — ${shiftDetailModal.name} (${shiftDetailModal.date})`} onClose={() => setShiftDetailModal(null)}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f8fafc", padding: 12, borderRadius: 10, border: "1px solid #e2e8f0" }}>
+              <div>
+                <div style={{ fontWeight: 800, color: "#0f172a" }}>{shiftDetailModal.name}</div>
+                <div style={{ fontSize: 12, color: "#64748b", textTransform: "uppercase" }}>{shiftDetailModal.role} • Total Hours: {shiftDetailModal.totalHours ?? shiftDetailModal.workingHours ?? 0}h</div>
+              </div>
+              <span style={{
+                padding: "4px 12px",
+                borderRadius: 99,
+                fontSize: 11,
+                fontWeight: 800,
+                background: shiftDetailModal.status === "present" ? "#dcfce7" : "#fee2e2",
+                color: shiftDetailModal.status === "present" ? "#15803d" : "#b91c1c",
+              }}>
+                {(shiftDetailModal.status || "absent").toUpperCase()}
+              </span>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+              {[
+                { label: "Shift Login", time: shiftDetailModal.loginTime, selfie: shiftDetailModal.loginSelfieUrl, loc: shiftDetailModal.loginLocation },
+                { label: "Shift Logout", time: shiftDetailModal.logoutTime, selfie: shiftDetailModal.logoutSelfieUrl, loc: shiftDetailModal.logoutLocation },
+              ].map((item) => (
+                <div key={item.label} style={{ border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, background: "#fff" }}>
+                  <div style={{ fontWeight: 800, fontSize: 13, color: "#0f172a", marginBottom: 8 }}>{item.label}</div>
+                  {item.selfie ? (
+                    <img
+                      src={item.selfie}
+                      alt={item.label}
+                      onClick={() => setLightboxSelfie({ url: item.selfie, title: `${shiftDetailModal.name} — ${item.label}`, location: item.loc, time: item.time })}
+                      style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: 10, border: "1px solid #cbd5e1", cursor: "pointer", marginBottom: 10 }}
+                    />
+                  ) : (
+                    <div style={{ width: "100%", height: 120, borderRadius: 10, background: "#f8fafc", border: "1px dashed #cbd5e1", display: "flex", alignItems: "center", justifyContent: "center", color: "#94a3b8", fontSize: 12, marginBottom: 10 }}>
+                      No selfie captured
+                    </div>
+                  )}
+                  <div style={{ fontSize: 12, color: "#0f172a", fontWeight: 700 }}>
+                    Time: {item.time ? new Date(item.time).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }) : "—"}
+                  </div>
+                  {item.loc?.address && (
+                    <div style={{ fontSize: 12, color: "#475569", marginTop: 4 }}>📍 {item.loc.address}</div>
+                  )}
+                  {item.loc?.lat != null && item.loc?.lng != null && (
+                    <a
+                      href={`https://www.google.com/maps?q=${item.loc.lat},${item.loc.lng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ display: "inline-block", marginTop: 6, fontSize: 12, color: "#2563eb", fontWeight: 700 }}
+                    >
+                      Open in Google Maps ({Number(item.loc.lat).toFixed(4)}, {Number(item.loc.lng).toFixed(4)})
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </Modal>
       )}
 
       {lightboxSelfie && (
@@ -2997,6 +3200,11 @@ export function AttendancePage() {
               alt={lightboxSelfie.title}
               style={{ maxWidth: "100%", maxHeight: "65vh", borderRadius: 12, objectFit: "contain", border: "1px solid #e2e8f0" }}
             />
+            {lightboxSelfie.time && (
+              <div style={{ fontSize: 12.5, color: "#475569", fontWeight: 600 }}>
+                Captured: {new Date(lightboxSelfie.time).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+              </div>
+            )}
             {lightboxSelfie.location?.address && (
               <div style={{ fontSize: 13, color: "#334155", textAlign: "center" }}>
                 📍 {lightboxSelfie.location.address}
