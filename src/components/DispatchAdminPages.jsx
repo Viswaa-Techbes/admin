@@ -663,47 +663,128 @@ export function TechPerformancePage() {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PENALTIES MANAGEMENT PAGE
 // ═══════════════════════════════════════════════════════════════════════════════
+const PENALTY_REASONS = [
+  "Late Arrival",
+  "Incomplete Proof",
+  "Customer Escalation",
+  "Material Damage",
+  "Custom",
+];
+
 export function PenaltiesPage() {
-  const { data, loading, error, refresh } = useApiData("/api/v2/cancellations/technician-penalties");
+  const toast = useToast();
+  const { data: penalties, loading, error, refresh } = useApiData("/api/v2/admin/penalties");
+  const { data: users } = useApiData("/api/v2/admin/users");
+  const { data: jobs } = useApiData("/api/v2/admin/service-requests");
 
-  // Flatten the penalties across all technicians
-  const allPenalties = useMemo(() => {
-    const list = [];
-    data.forEach((tech) => {
-      if (tech.penalties && Array.isArray(tech.penalties)) {
-        tech.penalties.forEach((penalty) => {
-          list.push({
-            ...penalty,
-            technicianName: tech.name,
-            technicianPhone: tech.phone,
-          });
-        });
-      }
-    });
-    // Sort by penaltyDate descending
-    return list.sort((a, b) => new Date(b.penaltyDate) - new Date(a.penaltyDate));
-  }, [data]);
+  const [showIssueModal, setShowIssueModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [actionBusyId, setActionBusyId] = useState(null);
+  const [form, setForm] = useState({
+    technicianId: "",
+    jobId: "",
+    reasonPreset: "Late Arrival",
+    customReason: "",
+    amount: "",
+  });
 
-  // Calculations for dashboard cards
+  const technicians = useMemo(
+    () => (Array.isArray(users) ? users.filter((u) => u.role === "technician" && !u.isDeleted) : []),
+    [users]
+  );
+
   const stats = useMemo(() => {
-    let totalCount = 0;
-    let pendingCount = 0;
-    let totalAmount = 0;
-
-    allPenalties.forEach((p) => {
-      totalCount++;
-      if (p.status !== "paid" && p.status !== "waived") {
-        pendingCount++;
-      }
-      totalAmount += p.amount || 0;
-    });
-
+    const list = Array.isArray(penalties) ? penalties : [];
+    const totalCount = list.length;
+    const pendingCount = list.filter((p) => (p.status || "pending") === "pending").length;
+    const totalAmount = list.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
     return { totalCount, pendingCount, totalAmount };
-  }, [allPenalties]);
+  }, [penalties]);
+
+  async function handleIssuePenalty(e) {
+    e.preventDefault();
+    const finalReason = form.reasonPreset === "Custom" ? form.customReason.trim() : form.reasonPreset;
+    const numAmount = Number(form.amount);
+    if (!form.technicianId) {
+      toast("Please select a technician", { duration: 3500 });
+      return;
+    }
+    if (!finalReason) {
+      toast("Please enter a penalty reason", { duration: 3500 });
+      return;
+    }
+    if (Number.isNaN(numAmount) || numAmount <= 0) {
+      toast("Please enter a valid positive amount", { duration: 3500 });
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      await apiFetch("/api/v2/admin/penalties", {
+        method: "POST",
+        body: {
+          technicianId: form.technicianId,
+          jobId: form.jobId || undefined,
+          reason: finalReason,
+          amount: numAmount,
+        },
+      });
+      toast("Penalty issued successfully!");
+      setShowIssueModal(false);
+      setForm({ technicianId: "", jobId: "", reasonPreset: "Late Arrival", customReason: "", amount: "" });
+      await refresh();
+    } catch (err) {
+      toast(err.message || "Failed to issue penalty", { duration: 4000 });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleUpdateStatus(id, status) {
+    try {
+      setActionBusyId(id);
+      await apiFetch(`/api/v2/admin/penalties/${id}`, {
+        method: "PATCH",
+        body: { status },
+      });
+      toast(`Penalty marked as ${status}`);
+      await refresh();
+    } catch (err) {
+      toast(err.message || "Failed to update penalty", { duration: 4000 });
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
+  async function handleDelete(id) {
+    if (!confirm("Delete this penalty record?")) return;
+    try {
+      setActionBusyId(id);
+      await apiFetch(`/api/v2/admin/penalties/${id}`, { method: "DELETE" });
+      toast("Penalty record deleted");
+      await refresh();
+    } catch (err) {
+      toast(err.message || "Failed to delete penalty", { duration: 4000 });
+    } finally {
+      setActionBusyId(null);
+    }
+  }
 
   return (
     <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 24 }}>
-      <PageHeader title="Technician Penalty Management" subtitle="Track and review penalties applied to technicians" />
+      <PageHeader
+        title="Technician Penalty Management"
+        subtitle="Issue, track, deduct, and waive penalties applied to technicians"
+        actions={
+          <button
+            type="button"
+            onClick={() => setShowIssueModal(true)}
+            style={primaryButton}
+          >
+            + Issue Penalty
+          </button>
+        }
+      />
 
       {/* Stats Cards */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
@@ -740,52 +821,196 @@ export function PenaltiesPage() {
       <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
           <SectionHeader title="Penalty Records" />
-          <button onClick={refresh} style={{ ...primaryButton, padding: "8px 14px", fontSize: 12.5 }}>Refresh Data</button>
+          <button type="button" onClick={refresh} style={{ ...primaryButton, padding: "8px 14px", fontSize: 12.5 }}>Refresh Data</button>
         </div>
 
         {loading ? (
           <div style={{ padding: "40px 0", textAlign: "center", color: "#64748b" }}>Loading penalty data...</div>
         ) : error ? (
           <div style={{ padding: "40px 0", textAlign: "center", color: "#ef4444" }}>Error loading data: {error}</div>
-        ) : allPenalties.length === 0 ? (
-          <div style={{ padding: "40px 0", textAlign: "center", color: "#64748b" }}>No penalty records found.</div>
         ) : (
-          <TableWrapper headers={["Date", "Technician", "Project ID", "Customer", "Reason", "Amount", "Status"]}>
-            {allPenalties.map((p, idx) => {
-              const job = p.jobId || {};
-              const bookingNumber = job.bookingNumber || "—";
-              const customerName = job.customerName || "—";
-              return (
-                <tr key={idx} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                  <td style={TD_STYLE}>{formatDate(p.penaltyDate)}</td>
-                  <td style={TD_STYLE}>
-                    <div style={{ fontWeight: 600, color: "#0f172a" }}>{p.technicianName}</div>
-                    <div style={{ fontSize: 11, color: "#64748b" }}>{p.technicianPhone}</div>
-                  </td>
-                  <td style={TD_STYLE}>
-                    <span style={{ fontFamily: "monospace", fontWeight: 700, color: "#4f46e5" }}>{bookingNumber}</span>
-                  </td>
-                  <td style={TD_STYLE}>{customerName}</td>
-                  <td style={TD_STYLE}>{p.reason || "Cancellation"}</td>
-                  <td style={{ ...TD_STYLE, fontWeight: 700 }}>₹{p.amount}</td>
-                  <td style={TD_STYLE}>
-                    <span style={{
-                      padding: "4px 10px",
-                      borderRadius: 12,
-                      fontSize: 11,
-                      fontWeight: 700,
-                      background: p.status === "paid" ? "#dcfce7" : p.status === "waived" ? "#f1f5f9" : "#fee2e2",
-                      color: p.status === "paid" ? "#15803d" : p.status === "waived" ? "#475569" : "#b91c1c"
-                    }}>
-                      {(p.status || "pending").toUpperCase()}
-                    </span>
-                  </td>
-                </tr>
-              );
-            })}
-          </TableWrapper>
+          <TableWrapper
+            headers={["Date", "Technician", "Project ID", "Customer", "Reason", "Amount", "Status", "Actions"]}
+            rows={
+              penalties.length === 0
+                ? [
+                    <tr key="empty">
+                      <td colSpan={8} style={{ padding: "36px 14px", textAlign: "center", color: "#64748b", fontSize: 13 }}>
+                        No penalty records found.
+                      </td>
+                    </tr>,
+                  ]
+                : penalties.map((p) => {
+                    const pid = p._id || p.id;
+                    const st = (p.status || "pending").toLowerCase();
+                    const busy = actionBusyId === pid;
+                    const badgeStyle =
+                      st === "deducted"
+                        ? { bg: "#dcfce7", color: "#15803d" }
+                        : st === "waived"
+                        ? { bg: "#f1f5f9", color: "#475569" }
+                        : { bg: "#fee2e2", color: "#b91c1c" };
+
+                    return (
+                      <tr key={pid} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                        <td style={TD_STYLE}>{formatDate(p.penaltyDate || p.createdAt)}</td>
+                        <td style={TD_STYLE}>
+                          <div style={{ fontWeight: 700, color: "#0f172a" }}>{p.technicianName || "Unknown Tech"}</div>
+                          <div style={{ fontSize: 11, color: "#64748b" }}>{p.technicianPhone || "—"}</div>
+                        </td>
+                        <td style={TD_STYLE}>
+                          <span style={{ fontFamily: "monospace", fontWeight: 700, color: "#4f46e5" }}>{p.bookingNumber || "—"}</span>
+                        </td>
+                        <td style={TD_STYLE}>{p.customerName || "—"}</td>
+                        <td style={TD_STYLE}>{p.reason || "—"}</td>
+                        <td style={{ ...TD_STYLE, fontWeight: 800, color: "#0f172a" }}>₹{p.amount}</td>
+                        <td style={TD_STYLE}>
+                          <span
+                            style={{
+                              padding: "4px 10px",
+                              borderRadius: 12,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              background: badgeStyle.bg,
+                              color: badgeStyle.color,
+                              textTransform: "uppercase",
+                            }}
+                          >
+                            {st}
+                          </span>
+                        </td>
+                        <td style={TD_STYLE}>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                            {st === "pending" && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleUpdateStatus(pid, "deducted")}
+                                  style={{ border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer", background: "#dcfce7", color: "#15803d" }}
+                                >
+                                  Mark Deducted
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleUpdateStatus(pid, "waived")}
+                                  style={{ border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer", background: "#f1f5f9", color: "#475569" }}
+                                >
+                                  Waive
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleDelete(pid)}
+                              style={{ border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer", background: "#fee2e2", color: "#b91c1c" }}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+            }
+          />
         )}
       </Card>
+
+      {showIssueModal && (
+        <Modal open={true} title="Issue Technician Penalty" onClose={() => setShowIssueModal(false)}>
+          <form onSubmit={handleIssuePenalty} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div>
+              <label style={LABEL_STYLE}>Technician *</label>
+              <select
+                value={form.technicianId}
+                onChange={(e) => setForm({ ...form, technicianId: e.target.value })}
+                style={{ ...INPUT_STYLE, width: "100%", marginTop: 4 }}
+                required
+              >
+                <option value="">-- Select Technician --</option>
+                {technicians.map((t) => (
+                  <option key={t._id || t.id} value={t._id || t.id}>
+                    {t.name} ({t.mobileNumber || t.phone || "No phone"})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label style={LABEL_STYLE}>Work Order / Project ID (Optional)</label>
+              <select
+                value={form.jobId}
+                onChange={(e) => setForm({ ...form, jobId: e.target.value })}
+                style={{ ...INPUT_STYLE, width: "100%", marginTop: 4 }}
+              >
+                <option value="">-- General / Not Linked --</option>
+                {(Array.isArray(jobs) ? jobs.slice(0, 50) : []).map((j) => (
+                  <option key={j._id || j.id} value={j._id || j.id}>
+                    {j.bookingNumber || j.id} — {j.customerName || j.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label style={LABEL_STYLE}>Reason *</label>
+              <select
+                value={form.reasonPreset}
+                onChange={(e) => setForm({ ...form, reasonPreset: e.target.value })}
+                style={{ ...INPUT_STYLE, width: "100%", marginTop: 4 }}
+              >
+                {PENALTY_REASONS.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+            </div>
+
+            {form.reasonPreset === "Custom" && (
+              <div>
+                <label style={LABEL_STYLE}>Custom Reason *</label>
+                <input
+                  type="text"
+                  value={form.customReason}
+                  onChange={(e) => setForm({ ...form, customReason: e.target.value })}
+                  placeholder="Enter penalty reason..."
+                  style={{ ...INPUT_STYLE, width: "100%", marginTop: 4 }}
+                  required
+                />
+              </div>
+            )}
+
+            <div>
+              <label style={LABEL_STYLE}>Penalty Amount (₹) *</label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={form.amount}
+                onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                placeholder="e.g. 250"
+                style={{ ...INPUT_STYLE, width: "100%", marginTop: 4 }}
+                required
+              />
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 6 }}>
+              <button
+                type="button"
+                onClick={() => setShowIssueModal(false)}
+                style={{ padding: "10px 16px", borderRadius: 10, border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontWeight: 600 }}
+              >
+                Cancel
+              </button>
+              <button type="submit" disabled={submitting} style={{ ...primaryButton, opacity: submitting ? 0.7 : 1 }}>
+                {submitting ? "Issuing..." : "Issue Penalty"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }
