@@ -259,6 +259,18 @@ export function EmployeeManagementPage() {
   const [resetSubmitting, setResetSubmitting] = useState(false);
   const [resetError, setResetError] = useState("");
 
+  // Credentials Created Modal & Manager Permissions Modal
+  const [createdCredentials, setCreatedCredentials] = useState(null);
+  const [permissionsModalEmp, setPermissionsModalEmp] = useState(null);
+  const [permissionsForm, setPermissionsForm] = useState({
+    canAssignJobs: true,
+    canVerifyWork: true,
+    canViewAttendance: true,
+    canApproveExpenses: true,
+    canManageQuotes: false,
+  });
+  const [savingPermissions, setSavingPermissions] = useState(false);
+
   function generateStrongPassword() {
     const uppers = "ABCDEFGHJKLMNPQRSTUVWXYZ";
     const lowers = "abcdefghjkmnpqrstuvwxyz";
@@ -406,6 +418,13 @@ export function EmployeeManagementPage() {
       
       if (!editingId) {
         toast(`Employee registered! Mobile: ${data.data?.mobileNumber || form.mobileNumber}`, { type: "success" });
+        setCreatedCredentials({
+          name: data.data?.name || form.name,
+          role: data.data?.role || form.role,
+          employeeCode: data.data?.employeeCode || data.data?.employeeId || "Generated",
+          mobileNumber: data.data?.mobileNumber || form.mobileNumber,
+          password: form.password,
+        });
       } else {
         toast("Employee account updated successfully", { type: "success" });
       }
@@ -622,6 +641,24 @@ export function EmployeeManagementPage() {
                   )}
                   <button title="View Profile" onClick={() => viewEmployeeProfile(u)} style={{ border: "none", background: "none", cursor: "pointer", color: "#6366f1", fontSize: 12, fontWeight: 700 }}>Profile</button>
                   <button title="KYC Proofs" onClick={() => setKycModalTech(u)} style={{ border: "1px solid #cbd5e1", borderRadius: 6, padding: "3px 8px", background: "#f8fafc", cursor: "pointer", color: "#334155", fontSize: 11, fontWeight: 700 }}>KYC Proofs</button>
+                  {u.role === "manager" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPermissionsModalEmp(u);
+                        setPermissionsForm({
+                          canAssignJobs: u.managerPermissions?.canAssignJobs !== false,
+                          canVerifyWork: u.managerPermissions?.canVerifyWork !== false,
+                          canViewAttendance: u.managerPermissions?.canViewAttendance !== false,
+                          canApproveExpenses: u.managerPermissions?.canApproveExpenses !== false,
+                          canManageQuotes: Boolean(u.managerPermissions?.canManageQuotes),
+                        });
+                      }}
+                      style={{ border: "1px solid #c7d2fe", borderRadius: 6, padding: "3px 8px", background: "#eef2ff", cursor: "pointer", color: "#4338ca", fontSize: 11, fontWeight: 700 }}
+                    >
+                      Permissions
+                    </button>
+                  )}
                   <button title="Edit" onClick={() => startEdit(u)} style={{ border: "none", background: "none", cursor: "pointer", color: "#64748b" }}><EditIcon /></button>
                   <button title="Reset Password" onClick={() => openResetPasswordModal(u)} style={{ border: "none", background: "none", cursor: "pointer", color: "#d97706", display: "inline-flex", alignItems: "center", justifyContent: "center" }}><KeyIcon /></button>
                   {u.role !== 'admin' && (
@@ -635,6 +672,93 @@ export function EmployeeManagementPage() {
       </DataCard>
 
       {/* Employee Profile Popup Modal */}
+      {createdCredentials && (
+        <Modal open={true} title="Credentials Created" onClose={() => setCreatedCredentials(null)}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 12, padding: 16 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: "#166534", marginBottom: 8 }}>
+                Employee Account Ready for {createdCredentials.name} ({createdCredentials.role})
+              </div>
+              <div style={{ fontSize: 13, color: "#0f172a", display: "grid", gap: 6 }}>
+                <div><strong>Employee ID / Code:</strong> <span style={{ fontFamily: "monospace", fontWeight: 800 }}>{createdCredentials.employeeCode}</span></div>
+                <div><strong>Mobile Number (Login ID):</strong> <span style={{ fontFamily: "monospace", fontWeight: 800 }}>{createdCredentials.mobileNumber}</span></div>
+                <div><strong>Password:</strong> <span style={{ fontFamily: "monospace", fontWeight: 800 }}>{createdCredentials.password}</span></div>
+              </div>
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  const text = `TechBes Login Credentials\nName: ${createdCredentials.name}\nEmployee ID: ${createdCredentials.employeeCode}\nMobile (Login ID): ${createdCredentials.mobileNumber}\nPassword: ${createdCredentials.password}`;
+                  navigator.clipboard?.writeText(text);
+                  toast("Credentials copied to clipboard!");
+                }}
+                style={primaryButton}
+              >
+                Copy Credentials to Share
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreatedCredentials(null)}
+                style={{ padding: "10px 16px", borderRadius: 10, border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontWeight: 700 }}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {permissionsModalEmp && (
+        <Modal open={true} title={`Manager Permissions — ${permissionsModalEmp.name}`} onClose={() => setPermissionsModalEmp(null)}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {[
+              { key: "canAssignJobs", label: "Dispatch & Assign Jobs (canAssignJobs)" },
+              { key: "canVerifyWork", label: "Verify Completion & Work Proofs (canVerifyWork)" },
+              { key: "canViewAttendance", label: "View Team Status & Attendance (canViewAttendance)" },
+              { key: "canApproveExpenses", label: "Review & Approve Expenses (canApproveExpenses)" },
+              { key: "canManageQuotes", label: "Manage Customer Quotes (canManageQuotes)" },
+            ].map((item) => (
+              <label key={item.key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px", borderRadius: 10, border: "1px solid #e2e8f0", background: "#f8fafc", cursor: "pointer" }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>{item.label}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(permissionsForm[item.key])}
+                  onChange={(e) => setPermissionsForm({ ...permissionsForm, [item.key]: e.target.checked })}
+                  style={{ width: 18, height: 18 }}
+                />
+              </label>
+            ))}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 8 }}>
+              <button type="button" onClick={() => setPermissionsModalEmp(null)} style={{ padding: "10px 16px", borderRadius: 10, border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontWeight: 600 }}>Cancel</button>
+              <button
+                type="button"
+                disabled={savingPermissions}
+                onClick={async () => {
+                  try {
+                    setSavingPermissions(true);
+                    await apiFetch(`/api/v2/admin/employees/${permissionsModalEmp._id || permissionsModalEmp.id}/permissions`, {
+                      method: "PATCH",
+                      body: { managerPermissions: permissionsForm },
+                    });
+                    toast("Manager permissions updated!");
+                    setPermissionsModalEmp(null);
+                    await refreshUsers();
+                  } catch (err) {
+                    toast(err.message || "Failed to update permissions", { duration: 4000 });
+                  } finally {
+                    setSavingPermissions(false);
+                  }
+                }}
+                style={primaryButton}
+              >
+                {savingPermissions ? "Saving..." : "Save Permissions"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
       {kycModalTech && (
         <KycProofModal tech={kycModalTech} onClose={() => setKycModalTech(null)} />
       )}
