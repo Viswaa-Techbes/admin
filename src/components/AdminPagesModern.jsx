@@ -2998,20 +2998,20 @@ export function AttendancePage() {
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
                 <thead>
                   <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                    <th style={{ padding: "8px 10px", textAlign: "left", minWidth: 150, position: "sticky", left: 0, background: "#f8fafc" }}>Staff Member</th>
+                    <th style={{ padding: "8px 8px", textAlign: "left", minWidth: 130, position: "sticky", left: 0, background: "#f8fafc" }}>Staff Member</th>
                     {Array.from({ length: matrixData.daysInMonth || 30 }, (_, i) => i + 1).map((d) => (
-                      <th key={d} style={{ padding: "6px 4px", textAlign: "center", minWidth: 26, color: "#64748b" }}>{d}</th>
+                      <th key={d} style={{ padding: "4px 2px", textAlign: "center", minWidth: 22, color: "#64748b", fontSize: 10.5 }}>{d}</th>
                     ))}
-                    <th style={{ padding: "8px 10px", textAlign: "center", minWidth: 65 }}>Present</th>
-                    <th style={{ padding: "8px 10px", textAlign: "center", minWidth: 70 }}>Hours</th>
+                    <th style={{ padding: "6px 6px", textAlign: "center", minWidth: 52 }}>Present</th>
+                    <th style={{ padding: "6px 6px", textAlign: "center", minWidth: 56 }}>Hours</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(matrixData.staff || []).map((emp) => (
                     <tr key={emp.userId} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                      <td style={{ padding: "8px 10px", fontWeight: 700, color: "#0f172a", position: "sticky", left: 0, background: "#fff" }}>
-                        <div>{emp.name}</div>
-                        <div style={{ fontSize: 10, color: "#64748b", textTransform: "uppercase" }}>{emp.role}</div>
+                      <td style={{ padding: "6px 8px", fontWeight: 700, color: "#0f172a", position: "sticky", left: 0, background: "#fff" }}>
+                        <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 125 }}>{emp.name}</div>
+                        <div style={{ fontSize: 9.5, color: "#64748b", textTransform: "uppercase" }}>{emp.role}</div>
                       </td>
                       {Array.from({ length: matrixData.daysInMonth || 30 }, (_, i) => String(i + 1).padStart(2, "0")).map((dayKey) => {
                         const cell = emp.days?.[dayKey];
@@ -3019,7 +3019,7 @@ export function AttendancePage() {
                         const bg = st === "P" ? "#dcfce7" : st === "A" ? "#fee2e2" : "#f1f5f9";
                         const color = st === "P" ? "#15803d" : st === "A" ? "#b91c1c" : "#94a3b8";
                         return (
-                          <td key={dayKey} style={{ padding: 3, textAlign: "center" }}>
+                          <td key={dayKey} style={{ padding: 2, textAlign: "center" }}>
                             <button
                               type="button"
                               onClick={() =>
@@ -3039,14 +3039,14 @@ export function AttendancePage() {
                               }
                               title={`${emp.name} (${cell?.date || dayKey}): ${st === "P" ? "Present" : st === "A" ? "Absent" : "Future"}`}
                               style={{
-                                width: 24,
-                                height: 24,
-                                borderRadius: 6,
+                                width: 20,
+                                height: 20,
+                                borderRadius: 5,
                                 border: "none",
                                 background: bg,
                                 color,
                                 fontWeight: 800,
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 cursor: "pointer",
                               }}
                             >
@@ -3055,8 +3055,8 @@ export function AttendancePage() {
                           </td>
                         );
                       })}
-                      <td style={{ padding: "8px 10px", textAlign: "center", fontWeight: 800, color: "#059669" }}>{emp.presentDays}d</td>
-                      <td style={{ padding: "8px 10px", textAlign: "center", fontWeight: 700, color: "#0f172a" }}>{emp.totalHours}h</td>
+                      <td style={{ padding: "6px 6px", textAlign: "center", fontWeight: 800, color: "#059669" }}>{emp.presentDays}d</td>
+                      <td style={{ padding: "6px 6px", textAlign: "center", fontWeight: 700, color: "#0f172a" }}>{emp.totalHours}h</td>
                     </tr>
                   ))}
                   {(!matrixData.staff || matrixData.staff.length === 0) && (
