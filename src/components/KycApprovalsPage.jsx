@@ -215,7 +215,7 @@ export function KycApprovalsPage() {
     if (!confirm("Are you sure you want to approve this technician's KYC?")) return;
     try {
       await apiFetch(`/api/v2/kyc/admin/${id}/approve`, { method: "PUT" });
-      alert("KYC Approved successfully!");
+      alert("KYC Approved! Employee & attendance access activated.");
       setSelectedTech(null);
       fetchKycList(activeTab);
     } catch (err) {

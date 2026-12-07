@@ -328,7 +328,7 @@ export function EmployeeManagementPage() {
 
   // Filter for staff members (technician, manager, admin)
   const employees = useMemo(() => {
-    return users.filter(u => ['technician', 'manager', 'admin'].includes(u.role) && (u.userType || 'member') === 'member');
+    return users.filter(u => ['technician', 'manager', 'admin'].includes(u.role) && ((u.userType || 'member') === 'member' || u.isApproved === true));
   }, [users]);
 
   // Load employee profile popup details
