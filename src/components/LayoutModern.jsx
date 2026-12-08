@@ -13,7 +13,6 @@ export const NAV_ITEMS = [
   { id: "service-requests", label: "Service Requests", icon: <BellIcon />, badge: null },
   { id: "amc", label: "AMC Management", icon: <BriefcaseIcon /> },
   // ─── Field Operations ─────────────────────────────────────────────────────
-  { id: "dispatch-monitor", label: "Work Orders & Dispatch", icon: <MapPinIcon /> },
   { id: "expenses", label: "Technician Expenses", icon: <CreditCardIcon /> },
   { id: "kyc-approvals", label: "Technician KYC Approvals", icon: <UsersIcon /> },
   { id: "cancellations", label: "Cancellations", icon: <BellIcon /> },
@@ -71,7 +70,6 @@ export function Sidebar({ active, setActive, collapsed, setCollapsed, user, onLo
       title: "Work Orders & Field Ops",
       items: [
         { id: "service-requests", label: "Work Orders", icon: <BellIcon /> },
-        { id: "dispatch-monitor", label: "Live Dispatch", icon: <MapPinIcon /> },
         { id: "tracking", label: "Fleet Live Map", icon: <MapPinIcon /> },
         { id: "worksheets", label: "Worksheets & Proofs", icon: <BriefcaseIcon /> },
         { id: "requests", label: "Completion Requests", icon: <BellIcon /> },
@@ -360,7 +358,6 @@ export function TopNavbar({ page, notifCount, user, onLogout, onNotifClick, onMe
     leads: "Leads & Inquiries",
     jobs: "Projects",
     "service-requests": "Work Orders & Bookings",
-    "dispatch-monitor": "Live Dispatch & Work Orders",
     expenses: "Technician Expenses",
     cancellations: "Cancellations",
     "tech-performance": "Technician Performance",

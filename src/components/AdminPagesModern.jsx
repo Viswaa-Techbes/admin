@@ -3369,7 +3369,8 @@ export function ServiceRequestsPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [technicians, setTechnicians] = useState([]);
-  const [selectedTech, setSelectedTech] = useState("");
+  const [selectedTechs, setSelectedTechs] = useState([]);
+  const [leadTechId, setLeadTechId] = useState("");
   const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState("");
   const [availableTechs, setAvailableTechs] = useState([]);
@@ -3593,7 +3594,11 @@ export function ServiceRequestsPage() {
 
   async function openAssign(booking) {
     setAssignModal(booking);
-    setSelectedTech(booking.technicianId || "");
+    const existingIds = Array.isArray(booking.assignedTechnicians) && booking.assignedTechnicians.length > 0
+      ? booking.assignedTechnicians.map((m) => String(m.technicianId?._id || m.technicianId || m._id || m)).filter(Boolean)
+      : (booking.technicianId ? [String(booking.technicianId)] : []);
+    setSelectedTechs(existingIds);
+    setLeadTechId(String(booking.leadTechnicianId || booking.technicianId || existingIds[0] || ""));
     setDispatchNote(booking.dispatchNote || "");
     setAssignError("");
     setTechSearch("");
@@ -3618,15 +3623,34 @@ export function ServiceRequestsPage() {
     }
   }
 
+  function toggleAssignTech(techId) {
+    const idStr = String(techId);
+    setSelectedTechs((prev) => {
+      if (prev.includes(idStr)) {
+        const next = prev.filter((id) => id !== idStr);
+        if (leadTechId === idStr) {
+          setLeadTechId(next[0] || "");
+        }
+        return next;
+      }
+      const next = [...prev, idStr];
+      if (!leadTechId) setLeadTechId(idStr);
+      return next;
+    });
+  }
+
   async function handleAssign() {
-    if (!selectedTech) { setAssignError("Please select a technician"); return; }
+    if (!selectedTechs.length) { setAssignError("Please select at least one technician"); return; }
+    const resolvedLead = leadTechId && selectedTechs.includes(leadTechId) ? leadTechId : selectedTechs[0];
     try {
       setAssigning(true);
       setAssignError("");
       await apiFetch(`/api/v2/admin/bookings/${assignModal.id}/assign`, {
         method: "POST",
         body: {
-          technicianId: selectedTech,
+          technicianId: resolvedLead,
+          technicianIds: selectedTechs,
+          leadTechnicianId: resolvedLead,
           dispatchNote: dispatchNote.trim(),
         },
       });
@@ -4505,13 +4529,15 @@ export function ServiceRequestsPage() {
                 <div style={{ textAlign: "center", padding: 32, color: "#94a3b8", fontSize: 13 }}>No technicians match criteria</div>
               ) : (
                 filteredTechs.map((tech) => {
-                  const isSelected = selectedTech === (tech._id || tech.id);
+                  const tid = String(tech._id || tech.id);
+                  const isSelected = selectedTechs.includes(tid);
+                  const isLead = isSelected && (leadTechId === tid || (!leadTechId && selectedTechs[0] === tid));
                   const isOnline = tech.availabilityStatus === "ONLINE";
                   const isBusy = tech.availabilityStatus === "BUSY" || tech.activeJobsCount > 0;
                   return (
                     <div
-                      key={tech._id || tech.id}
-                      onClick={() => setSelectedTech(tech._id || tech.id)}
+                      key={tid}
+                      onClick={() => toggleAssignTech(tid)}
                       style={{
                         padding: "10px 14px",
                         borderRadius: 12,
@@ -4526,6 +4552,12 @@ export function ServiceRequestsPage() {
                       }}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 10, flex: 1 }}>
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => {}}
+                          style={{ width: 16, height: 16, accentColor: "#4f46e5", cursor: "pointer" }}
+                        />
                         <div style={{
                           width: 36,
                           height: 36,
@@ -4541,7 +4573,7 @@ export function ServiceRequestsPage() {
                           {tech.name?.charAt(0)?.toUpperCase() || "T"}
                         </div>
                         <div>
-                          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                             <span style={{ fontWeight: 700, fontSize: 13, color: "#0f172a" }}>{tech.name}</span>
                             <span style={{
                               padding: "2px 7px",
@@ -4553,6 +4585,24 @@ export function ServiceRequestsPage() {
                             }}>
                               {tech.availabilityStatus || "OFFLINE"}
                             </span>
+                            {isSelected && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); setLeadTechId(tid); }}
+                                style={{
+                                  padding: "2px 7px",
+                                  borderRadius: 99,
+                                  fontSize: 10,
+                                  fontWeight: 800,
+                                  border: "none",
+                                  cursor: "pointer",
+                                  background: isLead ? "#4f46e5" : "#e2e8f0",
+                                  color: isLead ? "#ffffff" : "#475569",
+                                }}
+                              >
+                                {isLead ? "★ LEAD" : "Set Lead"}
+                              </button>
+                            )}
                             {tech.pincodeMatch && (
                               <span style={{ padding: "2px 6px", borderRadius: 4, fontSize: 9, fontWeight: 800, background: "#e0f2fe", color: "#0369a1" }}>PINCODE MATCH</span>
                             )}
@@ -4594,11 +4644,16 @@ export function ServiceRequestsPage() {
             {assignError && <div style={{ color: "#dc2626", fontSize: 12, marginBottom: 10 }}>{assignError}</div>}
 
             {/* Footer Buttons */}
-            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <button onClick={() => setAssignModal(null)} style={{ padding: "8px 16px", borderRadius: 10, border: "1px solid #e2e8f0", background: "#f8fafc", color: "#64748b", fontWeight: 700, cursor: "pointer", fontSize: 12 }}>Cancel</button>
-              <button disabled={assigning || !selectedTech} onClick={handleAssign} style={{ padding: "8px 18px", borderRadius: 10, border: "none", background: "#4f46e5", color: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 12, opacity: (assigning || !selectedTech) ? 0.6 : 1 }}>
-                {assigning ? "Assigning..." : "Confirm & Dispatch"}
-              </button>
+            <div style={{ display: "flex", gap: 10, justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "#4f46e5" }}>
+                {selectedTechs.length > 0 ? `${selectedTechs.length} technician${selectedTechs.length > 1 ? "s" : ""} selected` : "Select 1 to 10+ technicians"}
+              </span>
+              <div style={{ display: "flex", gap: 10 }}>
+                <button onClick={() => setAssignModal(null)} style={{ padding: "8px 16px", borderRadius: 10, border: "1px solid #e2e8f0", background: "#f8fafc", color: "#64748b", fontWeight: 700, cursor: "pointer", fontSize: 12 }}>Cancel</button>
+                <button disabled={assigning || !selectedTechs.length} onClick={handleAssign} style={{ padding: "8px 18px", borderRadius: 10, border: "none", background: "#4f46e5", color: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 12, opacity: (assigning || !selectedTechs.length) ? 0.6 : 1 }}>
+                  {assigning ? "Assigning..." : `Confirm & Dispatch (${selectedTechs.length})`}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -4685,7 +4740,14 @@ export function ServiceRequestsPage() {
                 <td style={TD_STYLE}>
                   {booking.technicianName ? (
                     <div>
-                      <span style={{ color: "#15803d", fontWeight: 700, fontSize: 12 }}>✓ {booking.technicianName}</span>
+                      <span style={{ color: "#15803d", fontWeight: 700, fontSize: 12 }}>
+                        ✓ {booking.technicianName}
+                        {Array.isArray(booking.assignedTechnicians) && booking.assignedTechnicians.length > 1 && (
+                          <span style={{ marginLeft: 5, background: "#eef2ff", color: "#4338ca", padding: "1px 6px", borderRadius: 99, fontSize: 10, fontWeight: 800 }}>
+                            +{booking.assignedTechnicians.length - 1} team
+                          </span>
+                        )}
+                      </span>
                       {booking.dispatchNote && (
                         <div style={{ fontSize: 10, color: "#92400e", background: "#fef3c7", padding: "1px 6px", borderRadius: 4, marginTop: 2, display: "inline-block" }}>
                           💬 Has Note
@@ -6087,6 +6149,8 @@ export function CreateWorkOrderModal({ onClose, onCreated }) {
     timeSlot: "10:00 AM - 01:00 PM",
     priority: "medium",
     technicianId: "",
+    technicianIds: [],
+    leadTechnicianId: "",
     dispatchNote: "",
   });
 
@@ -6114,10 +6178,16 @@ export function CreateWorkOrderModal({ onClose, onCreated }) {
     }
     try {
       setSubmitting(true);
+      const resolvedLead = form.leadTechnicianId && form.technicianIds.includes(form.leadTechnicianId)
+        ? form.leadTechnicianId
+        : (form.technicianIds[0] || form.technicianId || "");
       await apiFetch("/api/v2/admin/service-requests", {
         method: "POST",
         body: {
           ...form,
+          technicianId: resolvedLead,
+          technicianIds: form.technicianIds,
+          leadTechnicianId: resolvedLead,
           totalAmount: Number(form.totalAmount) || 0,
         },
       });
@@ -6215,15 +6285,79 @@ export function CreateWorkOrderModal({ onClose, onCreated }) {
           </div>
         </div>
         <div>
-          <label style={LABEL_STYLE}>Assign Technician (Optional)</label>
-          <select value={form.technicianId} onChange={(e) => setForm({ ...form, technicianId: e.target.value })} style={{ ...INPUT_STYLE, width: "100%", marginTop: 4 }}>
-            <option value="">-- Unassigned (Auto-Dispatch / Assign Later) --</option>
-            {techs.map((t) => (
-              <option key={t._id || t.id} value={t._id || t.id}>
-                {t.name} ({t.mobileNumber || t.phone || "No phone"}) {t.isOnline ? "🟢 Online" : "⚪ Offline"}
-              </option>
-            ))}
-          </select>
+          <label style={LABEL_STYLE}>
+            Assign Technicians (1 to 10+ Staff · Optional)
+            {form.technicianIds.length > 0 && (
+              <span style={{ marginLeft: 8, color: "#4f46e5", fontWeight: 800 }}>
+                {form.technicianIds.length} selected
+              </span>
+            )}
+          </label>
+          <div style={{ marginTop: 6, maxHeight: 170, overflowY: "auto", border: "1px solid #cbd5e1", borderRadius: 10, padding: 8, display: "flex", flexDirection: "column", gap: 6, background: "#f8fafc" }}>
+            {techs.length === 0 ? (
+              <div style={{ fontSize: 12, color: "#94a3b8", padding: 8 }}>No technicians available</div>
+            ) : techs.map((t) => {
+              const tid = String(t._id || t.id);
+              const isChecked = form.technicianIds.includes(tid);
+              const isLead = isChecked && (form.leadTechnicianId === tid || (!form.leadTechnicianId && form.technicianIds[0] === tid));
+              return (
+                <div
+                  key={tid}
+                  onClick={() => {
+                    setForm((prev) => {
+                      const exists = prev.technicianIds.includes(tid);
+                      const nextIds = exists
+                        ? prev.technicianIds.filter((x) => x !== tid)
+                        : [...prev.technicianIds, tid];
+                      const nextLead = exists
+                        ? (prev.leadTechnicianId === tid ? (nextIds[0] || "") : prev.leadTechnicianId)
+                        : (prev.leadTechnicianId || tid);
+                      return { ...prev, technicianIds: nextIds, leadTechnicianId: nextLead, technicianId: nextLead };
+                    });
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: "6px 10px",
+                    borderRadius: 8,
+                    background: isChecked ? "#eef2ff" : "#ffffff",
+                    border: isChecked ? "1px solid #6366f1" : "1px solid #e2e8f0",
+                    cursor: "pointer",
+                    fontSize: 12,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <input type="checkbox" checked={isChecked} onChange={() => {}} style={{ accentColor: "#4f46e5" }} />
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>{t.name}</span>
+                    <span style={{ color: "#64748b", fontSize: 11 }}>({t.mobileNumber || t.phone || "No phone"})</span>
+                    <span>{t.isOnline ? "🟢" : "⚪"}</span>
+                  </div>
+                  {isChecked && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setForm((prev) => ({ ...prev, leadTechnicianId: tid, technicianId: tid }));
+                      }}
+                      style={{
+                        padding: "2px 8px",
+                        borderRadius: 99,
+                        border: "none",
+                        fontSize: 10,
+                        fontWeight: 800,
+                        cursor: "pointer",
+                        background: isLead ? "#4f46e5" : "#e2e8f0",
+                        color: isLead ? "#fff" : "#475569",
+                      }}
+                    >
+                      {isLead ? "★ Lead Authority" : "Set Lead"}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
         <div>
           <label style={LABEL_STYLE}>Dispatch Instructions / Note</label>

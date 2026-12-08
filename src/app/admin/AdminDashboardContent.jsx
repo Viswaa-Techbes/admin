@@ -30,9 +30,10 @@ import {
 } from "../../components/AdminPagesModern";
 import { CctvPricingManagementPage } from "../../components/CctvPricingManagementPage";
 import { io } from "socket.io-client";
-import { DispatchMonitorPage, CancellationsPage, TechPerformancePage, PenaltiesPage } from "../../components/DispatchAdminPages";
+import { CancellationsPage, TechPerformancePage, PenaltiesPage } from "../../components/DispatchAdminPages";
 import { AnalyticsPage } from "../../components/AnalyticsPage";
 import DomainAnalyticsPage from "../../components/analytics/DomainAnalyticsPage";
+import MainSiteAnalyticsDashboard from "../../components/analytics/MainSiteAnalyticsDashboard";
 import { WorksheetsPage } from "../../components/WorksheetsPage";
 import { KycApprovalsPage } from "../../components/KycApprovalsPage";
 import { AmcManagementPage } from "../../components/AmcManagementPage";
@@ -147,7 +148,6 @@ export default function AdminDashboardContent() {
       else if (path.includes('/admin/catalog')) setActivePage('catalog');
       else if (path.includes('/admin/inventory')) setActivePage('inventory');
       else if (path.includes('/admin/cctv-pricing')) setActivePage('cctv-pricing');
-      else if (path.includes('/admin/dispatch-monitor')) setActivePage('dispatch-monitor');
       else if (path.includes('/admin/expenses')) setActivePage('expenses');
       else if (path.includes('/admin/tracking')) setActivePage('tracking');
       else if (path.includes('/admin/attendance')) setActivePage('attendance');
@@ -236,7 +236,6 @@ export default function AdminDashboardContent() {
     catalog: '/admin/catalog',
     inventory: '/admin/inventory',
     'cctv-pricing': '/admin/cctv-pricing',
-    'dispatch-monitor': '/admin/dispatch-monitor',
     expenses: '/admin/expenses',
     tracking: '/admin/tracking',
     attendance: '/admin/attendance',
@@ -276,7 +275,6 @@ export default function AdminDashboardContent() {
     leads: <CustomersPage />,
     jobs: <ProjectsPage />,
     "service-requests": <ServiceRequestsPage />,
-    "dispatch-monitor": <DispatchMonitorPage />,
     expenses: <TechnicianExpensesPage />,
     cancellations: <CancellationsPage />,
     "tech-performance": <TechPerformancePage />,
@@ -296,7 +294,7 @@ export default function AdminDashboardContent() {
     notifications: <NotificationsPage />,
     reports: <AnalyticsPage />,
     worksheets: <WorksheetsPage />,
-    "analytics-main": <DomainAnalyticsPage domain="techbes.co.in" title="Main Website Analytics" />,
+    "analytics-main": <MainSiteAnalyticsDashboard />,
     "analytics-members": <DomainAnalyticsPage domain="members.techbes.co.in" title="Members Portal Analytics" />,
     "analytics-skills": <DomainAnalyticsPage domain="skills.techbes.co.in" title="Skills Portal Analytics" />,
     "kyc-approvals": <KycApprovalsPage />,
