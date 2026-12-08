@@ -5477,8 +5477,15 @@ export function ReportsPage() {
 export function SettingsPage() {
   const toast = useToast();
   const [travelRatePerKm, setTravelRatePerKm] = useState("5");
+  const [aiProvider, setAiProvider] = useState("gemini");
+  const [aiApiKey, setAiApiKey] = useState("");
+  const [hasAiApiKey, setHasAiApiKey] = useState(false);
+  const [aiApiKeyMasked, setAiApiKeyMasked] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingAi, setSavingAi] = useState(false);
+  const [testingAi, setTestingAi] = useState(false);
+  const [aiTestResult, setAiTestResult] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -5487,6 +5494,11 @@ export function SettingsPage() {
         if (res?.data?.travelRatePerKm !== undefined) {
           setTravelRatePerKm(String(res.data.travelRatePerKm));
         }
+        if (res?.data?.aiProvider) {
+          setAiProvider(res.data.aiProvider);
+        }
+        setHasAiApiKey(Boolean(res?.data?.hasAiApiKey));
+        setAiApiKeyMasked(res?.data?.aiApiKeyMasked || "");
       } catch (err) {
         toast(err.message || "Failed to load settings", { duration: 4000 });
       } finally {
@@ -5516,9 +5528,55 @@ export function SettingsPage() {
     }
   }
 
+  async function handleSaveAi(e) {
+    e.preventDefault();
+    try {
+      setSavingAi(true);
+      setAiTestResult(null);
+      const body = { aiProvider };
+      if (aiApiKey.trim()) {
+        body.aiApiKey = aiApiKey.trim();
+      }
+      const res = await apiFetch("/api/v2/admin/settings", {
+        method: "PUT",
+        body,
+      });
+      setHasAiApiKey(Boolean(res?.data?.hasAiApiKey));
+      setAiApiKeyMasked(res?.data?.aiApiKeyMasked || "");
+      setAiApiKey("");
+      toast(res?.message || "AI settings saved!");
+    } catch (err) {
+      toast(err.message || "Failed to save AI settings", { duration: 4000 });
+    } finally {
+      setSavingAi(false);
+    }
+  }
+
+  async function handleTestAi() {
+    try {
+      setTestingAi(true);
+      setAiTestResult(null);
+      const res = await apiFetch("/api/v2/admin/settings/test-ai", {
+        method: "POST",
+        body: {
+          aiProvider,
+          ...(aiApiKey.trim() ? { aiApiKey: aiApiKey.trim() } : {}),
+        },
+      });
+      setAiTestResult({ ok: true, message: res?.message || "Connected" });
+      toast(res?.message || "AI connection verified!");
+    } catch (err) {
+      const msg = err?.message || "AI connection test failed";
+      setAiTestResult({ ok: false, message: msg });
+      toast(msg, { duration: 5000 });
+    } finally {
+      setTestingAi(false);
+    }
+  }
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20, maxWidth: 680 }}>
-      <PageHeader title="System Settings" subtitle="Configure global rates and operational parameters" />
+    <div style={{ display: "flex", flexDirection: "column", gap: 20, maxWidth: 720 }}>
+      <PageHeader title="System Settings" subtitle="Configure global rates, AI model providers, and operational parameters" />
       <Card style={{ padding: 24 }}>
         {loading ? (
           <div style={{ color: "#64748b" }}>Loading settings...</div>
@@ -5543,6 +5601,94 @@ export function SettingsPage() {
             <div>
               <button type="submit" disabled={saving} style={{ ...primaryButton, opacity: saving ? 0.7 : 1 }}>
                 {saving ? "Saving..." : "Save Settings"}
+              </button>
+            </div>
+          </form>
+        )}
+      </Card>
+
+      <Card style={{ padding: 24 }}>
+        <div style={{ marginBottom: 16 }}>
+          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#0f172a" }}>
+            AI Service Advisor Configuration
+          </h3>
+          <p style={{ margin: "4px 0 0", fontSize: 12, color: "#64748b" }}>
+            Configure the Generative AI LLM provider &amp; API key powering the customer AI Quotation &amp; Advisor on techbes.co.in.
+          </p>
+        </div>
+
+        {loading ? (
+          <div style={{ color: "#64748b" }}>Loading AI configuration...</div>
+        ) : (
+          <form onSubmit={handleSaveAi} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <div>
+              <label style={LABEL_STYLE}>AI Provider</label>
+              <select
+                value={aiProvider}
+                onChange={(e) => setAiProvider(e.target.value)}
+                style={{ ...INPUT_STYLE, maxWidth: 380, marginTop: 6 }}
+              >
+                <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+                <option value="groq">Groq (Llama 3.3 70B - Free Fast Tier)</option>
+                <option value="openrouter">OpenRouter (google/gemini-2.5-flash)</option>
+                <option value="openai">OpenAI (gpt-4o-mini)</option>
+              </select>
+            </div>
+
+            <div>
+              <label style={LABEL_STYLE}>
+                API Key {hasAiApiKey && <span style={{ color: "#16a34a", fontWeight: 600 }}>({aiApiKeyMasked} saved)</span>}
+              </label>
+              <div style={{ fontSize: 12, color: "#64748b", marginTop: 2, marginBottom: 6 }}>
+                Stored securely in SystemSettings and never exposed publicly. Leave blank to keep existing saved key.
+              </div>
+              <input
+                type="password"
+                value={aiApiKey}
+                onChange={(e) => setAiApiKey(e.target.value)}
+                placeholder={hasAiApiKey ? "•••••••• (enter new key to replace)" : "Paste provider API key..."}
+                style={{ ...INPUT_STYLE, maxWidth: 440 }}
+                autoComplete="new-password"
+              />
+            </div>
+
+            {aiTestResult && (
+              <div
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: 8,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  background: aiTestResult.ok ? "#dcfce7" : "#fee2e2",
+                  color: aiTestResult.ok ? "#166534" : "#991b1b",
+                  border: `1px solid ${aiTestResult.ok ? "#86efac" : "#fca5a5"}`,
+                }}
+              >
+                {aiTestResult.ok ? `✓ ${aiTestResult.message}` : `✕ ${aiTestResult.message}`}
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <button type="submit" disabled={savingAi} style={{ ...primaryButton, opacity: savingAi ? 0.7 : 1 }}>
+                {savingAi ? "Saving..." : "Save AI Settings"}
+              </button>
+              <button
+                type="button"
+                disabled={testingAi}
+                onClick={handleTestAi}
+                style={{
+                  padding: "10px 16px",
+                  borderRadius: 8,
+                  border: "1px solid #cbd5e1",
+                  background: "#f8fafc",
+                  color: "#0f172a",
+                  fontWeight: 600,
+                  fontSize: 13,
+                  cursor: testingAi ? "not-allowed" : "pointer",
+                  opacity: testingAi ? 0.7 : 1,
+                }}
+              >
+                {testingAi ? "Testing Connection..." : "Test AI Connection"}
               </button>
             </div>
           </form>
