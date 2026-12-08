@@ -5628,7 +5628,7 @@ export function SettingsPage() {
                 onChange={(e) => setAiProvider(e.target.value)}
                 style={{ ...INPUT_STYLE, maxWidth: 380, marginTop: 6 }}
               >
-                <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+                <option value="gemini">Google Gemini (gemini-3.5-flash-lite)</option>
                 <option value="groq">Groq (Llama 3.3 70B - Free Fast Tier)</option>
                 <option value="openrouter">OpenRouter (google/gemini-2.5-flash)</option>
                 <option value="openai">OpenAI (gpt-4o-mini)</option>
