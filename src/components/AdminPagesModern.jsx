@@ -6387,6 +6387,19 @@ export function TechnicianExpensesPage() {
   const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const [logModalOpen, setLogModalOpen] = useState(false);
+  const [jobsList, setJobsList] = useState([]);
+  const [newExp, setNewExp] = useState({ jobId: "", amount: "", description: "", category: "General" });
+
+  const loadJobsForExpense = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/v2/admin/jobs?limit=100");
+      const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res?.jobs) ? res.jobs : []);
+      setJobsList(list);
+    } catch {
+      setJobsList([]);
+    }
+  }, []);
 
   const loadExpenses = useCallback(async () => {
     try {
@@ -6402,6 +6415,43 @@ export function TechnicianExpensesPage() {
   }, [statusFilter, toast]);
 
   useEffect(() => { loadExpenses(); }, [loadExpenses]);
+
+  async function handleCreateAdminExpense(e) {
+    e.preventDefault();
+    if (!newExp.jobId) {
+      toast("Please select a valid Job / Work Order before logging an expense.", { duration: 4000 });
+      return;
+    }
+    const amt = Number(newExp.amount);
+    if (!amt || amt <= 0) {
+      toast("Please enter a valid positive amount.", { duration: 4000 });
+      return;
+    }
+    if (!newExp.description || newExp.description.trim().length < 3) {
+      toast("Description must be at least 3 characters.", { duration: 4000 });
+      return;
+    }
+    try {
+      setActionLoading(true);
+      await apiFetch("/api/v2/expenses", {
+        method: "POST",
+        body: {
+          jobId: newExp.jobId,
+          amount: amt,
+          description: newExp.description.trim(),
+          category: newExp.category || "General",
+        },
+      });
+      toast("Job expense logged successfully!");
+      setLogModalOpen(false);
+      setNewExp({ jobId: "", amount: "", description: "", category: "General" });
+      await loadExpenses();
+    } catch (err) {
+      toast(err.message || "Failed to log expense", { duration: 4000 });
+    } finally {
+      setActionLoading(false);
+    }
+  }
 
   async function handleApprove(id) {
     try {
@@ -6444,7 +6494,22 @@ export function TechnicianExpensesPage() {
         title="Technician Expenses"
         subtitle="Review, verify receipts, and approve/reject field reimbursement claims"
         actions={
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button
+              onClick={() => { loadJobsForExpense(); setLogModalOpen(true); }}
+              style={{
+                padding: "7px 14px",
+                borderRadius: 99,
+                border: "none",
+                background: "#0f172a",
+                color: "#fff",
+                fontWeight: 700,
+                fontSize: 12,
+                cursor: "pointer",
+              }}
+            >
+              + Log Job Expense
+            </button>
             {["all", "pending", "approved", "rejected"].map((s) => (
               <button
                 key={s}
@@ -6499,8 +6564,26 @@ export function TechnicianExpensesPage() {
                     <div style={{ fontSize: 11, color: "#64748b" }}>{e.technicianPhone}</div>
                   </td>
                   <td style={TD_STYLE}>
-                    <div style={{ fontWeight: 600, color: "#4f46e5" }}>{e.bookingNumber || "General Expense"}</div>
-                    <div style={{ fontSize: 11, color: "#64748b" }}>{e.customerName || e.jobTitle || "—"}</div>
+                    {e.jobId ? (
+                      <span
+                        style={{
+                          display: "inline-block",
+                          padding: "2px 8px",
+                          borderRadius: 6,
+                          background: "#eef2ff",
+                          color: "#4338ca",
+                          border: "1px solid #c7d2fe",
+                          fontSize: 11,
+                          fontWeight: 800,
+                          letterSpacing: 0.3,
+                        }}
+                      >
+                        {e.bookingNumber || `JOB-${String(e.jobId).slice(-6).toUpperCase()}`}
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: 11, fontWeight: 600, color: "#94a3b8" }}>Unlinked (Legacy)</span>
+                    )}
+                    <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>{e.customerName || e.jobTitle || "—"}</div>
                   </td>
                   <td style={TD_STYLE}>
                     <div style={{ fontWeight: 600, color: "#0f172a" }}>{e.description}</div>
@@ -6571,6 +6654,93 @@ export function TechnicianExpensesPage() {
           <div style={{ textAlign: "center" }}>
             <img src={previewUrl} alt="Expense Receipt" style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 12, border: "1px solid #e2e8f0" }} />
           </div>
+        </Modal>
+      )}
+
+      {logModalOpen && (
+        <Modal open={true} title="Log Expense Against Job / Work Order" onClose={() => setLogModalOpen(false)}>
+          <form onSubmit={handleCreateAdminExpense} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div>
+              <label style={LABEL_STYLE}>Job / Work Order *</label>
+              <select
+                required
+                value={newExp.jobId}
+                onChange={(e) => setNewExp((prev) => ({ ...prev, jobId: e.target.value }))}
+                style={{ ...INPUT_STYLE, width: "100%", marginTop: 4 }}
+              >
+                <option value="">-- Select an existing Job / Work Order --</option>
+                {jobsList.map((j) => {
+                  const jId = j._id || j.id;
+                  const code = j.bookingNumber || `JOB-${String(jId).slice(-6).toUpperCase()}`;
+                  return (
+                    <option key={jId} value={jId}>
+                      {code} — {j.customerName || j.title || "Work Order"}
+                    </option>
+                  );
+                })}
+              </select>
+              {jobsList.length === 0 && (
+                <div style={{ fontSize: 11, color: "#dc2626", marginTop: 4 }}>
+                  No active jobs found. Expenses can only be booked against an existing job/task.
+                </div>
+              )}
+            </div>
+            <div>
+              <label style={LABEL_STYLE}>Amount (INR) *</label>
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                required
+                value={newExp.amount}
+                onChange={(e) => setNewExp((prev) => ({ ...prev, amount: e.target.value }))}
+                style={{ ...INPUT_STYLE, width: "100%", marginTop: 4 }}
+                placeholder="e.g. 500"
+              />
+            </div>
+            <div>
+              <label style={LABEL_STYLE}>Category</label>
+              <select
+                value={newExp.category}
+                onChange={(e) => setNewExp((prev) => ({ ...prev, category: e.target.value }))}
+                style={{ ...INPUT_STYLE, width: "100%", marginTop: 4 }}
+              >
+                <option value="General">General</option>
+                <option value="Travel Allowance">Travel Allowance</option>
+                <option value="Materials">Materials</option>
+                <option value="Fuel">Fuel</option>
+              </select>
+            </div>
+            <div>
+              <label style={LABEL_STYLE}>Description / Purpose *</label>
+              <input
+                type="text"
+                required
+                value={newExp.description}
+                onChange={(e) => setNewExp((prev) => ({ ...prev, description: e.target.value }))}
+                style={{ ...INPUT_STYLE, width: "100%", marginTop: 4 }}
+                placeholder="e.g. Cable connectors & site travel"
+              />
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+              <button type="button" onClick={() => setLogModalOpen(false)} style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>Cancel</button>
+              <button
+                type="submit"
+                disabled={actionLoading || !newExp.jobId}
+                style={{
+                  padding: "8px 16px",
+                  borderRadius: 8,
+                  border: "none",
+                  background: !newExp.jobId ? "#cbd5e1" : "#0f172a",
+                  color: "#fff",
+                  fontWeight: 700,
+                  cursor: !newExp.jobId ? "not-allowed" : "pointer",
+                }}
+              >
+                {actionLoading ? "Saving..." : "Log Job Expense"}
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
 
