@@ -85,7 +85,8 @@ export function Sidebar({ active, setActive, collapsed, setCollapsed, user, onLo
         { id: "kyc-approvals", label: "KYC & Onboarding", icon: <UsersIcon /> },
         { id: "tech-performance", label: "Performance", icon: <ChartIcon /> },
         { id: "reviews", label: "Technician Reviews", icon: <ChartIcon /> },
-        { id: "penalties", label: "Penalties", icon: <CreditCardIcon /> }
+        { id: "penalties", label: "Penalties", icon: <CreditCardIcon /> },
+        { id: "careers", label: "Careers & Resumes", icon: <BriefcaseIcon /> }
       ]
     },
     {

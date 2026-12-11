@@ -41,6 +41,7 @@ import { CctvMasterclassPage } from "../../components/CctvMasterclassPage";
 import { QuoteRequestsPage } from "../../components/QuoteRequestsPage";
 import { ApartmentManagementPage } from "../../components/ApartmentManagementPage";
 import { InventoryManagementPage } from "../../components/InventoryManagementPage";
+import { CareersPage } from "../../components/CareersPage";
 import { wakeBackend, apiFetch } from "../../lib/apiClient";
 
 export default function AdminDashboardContent() {
@@ -158,6 +159,7 @@ export default function AdminDashboardContent() {
       else if (path.includes('/admin/kyc-approvals') || path.includes('/admin/kyc')) setActivePage('kyc-approvals');
       else if (path.includes('/admin/reviews')) setActivePage('reviews');
       else if (path.includes('/admin/penalties')) setActivePage('penalties');
+      else if (path.includes('/admin/careers')) setActivePage('careers');
       else if (path.includes('/admin/applications') || path.includes('/admin/admissions')) setActivePage('admissions');
       else if (path.includes('/admin/students') || path.includes('/admin/student-profiles')) setActivePage('student-profiles');
       else if (path.includes('/admin/admission-payments')) setActivePage('admission-payments');
@@ -246,6 +248,7 @@ export default function AdminDashboardContent() {
     'kyc-approvals': '/admin/kyc-approvals',
     reviews: '/admin/reviews',
     penalties: '/admin/penalties',
+    careers: '/admin/careers',
     admissions: '/admin/applications',
     'student-profiles': '/admin/students',
     'admission-payments': '/admin/admission-payments',
@@ -306,6 +309,7 @@ export default function AdminDashboardContent() {
     "cctv-masterclass": <CctvMasterclassPage />,
     quotes: <QuoteRequestsPage />,
     apartments: <ApartmentManagementPage />,
+    careers: <CareersPage />,
   };
 
 class PageErrorBoundary extends React.Component {

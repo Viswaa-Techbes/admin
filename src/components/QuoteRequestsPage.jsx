@@ -904,6 +904,21 @@ export function QuoteRequestsPage() {
                             ✨ AI
                           </span>
                         )}
+                        {(q.leadType === 'consultation' || q.source === 'Free Consultation Modal') && (
+                          <span style={{
+                            marginLeft: 6,
+                            padding: "2px 7px",
+                            background: "#fef3c7",
+                            color: "#b45309",
+                            borderRadius: 6,
+                            fontSize: 10,
+                            fontWeight: 800,
+                            border: "1px solid #fde68a",
+                            display: "inline-block"
+                          }}>
+                            CONSULTATION
+                          </span>
+                        )}
                         {q.subcategory && <div style={{ fontSize: 10, color: "#64748b", fontWeight: 500 }}>{q.subcategory}</div>}
                       </td>
                       <td style={{ padding: "14px 16px", fontSize: 12, color: "#475569", whiteSpace: "nowrap" }}>
