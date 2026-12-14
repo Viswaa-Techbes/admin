@@ -14,6 +14,11 @@ const STAT_META = [
 
 export function DashboardPage({ onNavigate }) {
   const [data, setData] = useState(null);
+  const [quickCounts, setQuickCounts] = useState({
+    pendingKyc: 0,
+    newQuotes: 0,
+    newCareers: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -23,10 +28,53 @@ export function DashboardPage({ onNavigate }) {
     async function loadDashboard() {
       try {
         setLoading(true);
-        const { data } = await apiFetch("/api/v2/admin/dashboard");
+        const [dashRes, kycRes, quotesRes, careersRes] = await Promise.allSettled([
+          apiFetch("/api/v2/admin/dashboard"),
+          apiFetch("/api/v2/admin/kyc?status=pending"),
+          apiFetch("/api/v2/admin/quotes"),
+          apiFetch("/api/v2/admin/careers"),
+        ]);
+
         if (!ignore) {
-          setData(data);
-          setError("");
+          if (dashRes.status === "fulfilled") {
+            setData(dashRes.value?.data ?? dashRes.value?.payload?.data ?? null);
+            setError("");
+          } else {
+            setError(dashRes.reason?.message || "Failed to load dashboard");
+          }
+
+          const kycList =
+            kycRes.status === "fulfilled"
+              ? (kycRes.value?.data ?? kycRes.value?.payload?.data ?? [])
+              : [];
+          const quotesList =
+            quotesRes.status === "fulfilled"
+              ? (quotesRes.value?.payload?.data ?? quotesRes.value?.data ?? [])
+              : [];
+          const careersList =
+            careersRes.status === "fulfilled"
+              ? (careersRes.value?.payload?.data ?? careersRes.value?.data ?? [])
+              : [];
+
+          const openQuoteStatuses = new Set([
+            "quotation_requested",
+            "quotation requested",
+            "quotation_draft",
+            "draft",
+            "pending",
+            "new",
+          ]);
+          const openCareerStatuses = new Set(["new", "pending", "applied", "submitted"]);
+
+          setQuickCounts({
+            pendingKyc: Array.isArray(kycList) ? kycList.length : 0,
+            newQuotes: Array.isArray(quotesList)
+              ? quotesList.filter((q) => !q.status || openQuoteStatuses.has(String(q.status).toLowerCase())).length
+              : 0,
+            newCareers: Array.isArray(careersList)
+              ? careersList.filter((c) => !c.status || openCareerStatuses.has(String(c.status).toLowerCase())).length
+              : 0,
+          });
         }
       } catch (err) {
         if (!ignore) {
@@ -50,6 +98,53 @@ export function DashboardPage({ onNavigate }) {
   const liveTechnicians = data?.liveTechnicians || [];
   const pendingRequests = data?.pendingRequests || [];
   const recentReviews = data?.recentReviews || [];
+  const activeAndPendingJobs =
+    Number(summary.pendingRequests || 0) +
+    Number(summary.assignedJobs || 0) +
+    Number(summary.inProgressJobs || 0);
+
+  const quickActionWidgets = [
+    {
+      label: "Today's Active / Pending Jobs",
+      value: activeAndPendingJobs,
+      sub: `${summary.pendingRequests || 0} pending • ${(summary.assignedJobs || 0) + (summary.inProgressJobs || 0)} active`,
+      cta: "Open Work Orders →",
+      target: "service-requests",
+      accent: "#4f46e5",
+      bg: "#eef2ff",
+      border: "#c7d2fe",
+    },
+    {
+      label: "Pending KYC Approvals",
+      value: quickCounts.pendingKyc,
+      sub: "Technicians awaiting verification",
+      cta: "Verify KYC →",
+      target: "kyc-approvals",
+      accent: "#d97706",
+      bg: "#fffbeb",
+      border: "#fde68a",
+    },
+    {
+      label: "New Consultation & Quote Leads",
+      value: quickCounts.newQuotes,
+      sub: "Open quotation & lead requests",
+      cta: "Open Quotes & Leads →",
+      target: "quotes",
+      accent: "#059669",
+      bg: "#ecfdf5",
+      border: "#a7f3d0",
+    },
+    {
+      label: "New Career Applications",
+      value: quickCounts.newCareers,
+      sub: "Resumes & applicant submissions",
+      cta: "Review Careers →",
+      target: "careers",
+      accent: "#0284c7",
+      bg: "#f0f9ff",
+      border: "#bae6fd",
+    },
+  ];
 
   return (
     <div>
@@ -73,6 +168,47 @@ export function DashboardPage({ onNavigate }) {
             Review Expenses
           </button>
         </div>
+      </div>
+
+      {/* Quick-Action Summary Widgets */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 14, marginBottom: 16 }}>
+        {quickActionWidgets.map((w) => (
+          <button
+            key={w.label}
+            type="button"
+            onClick={() => onNavigate?.(w.target)}
+            style={{
+              border: `1px solid ${w.border}`,
+              background: "#ffffff",
+              borderRadius: 14,
+              padding: "16px 18px",
+              cursor: "pointer",
+              textAlign: "left",
+              transition: "transform 0.15s ease, box-shadow 0.15s ease",
+              boxShadow: "0 1px 2px rgba(15,23,42,0.04)",
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.transform = "translateY(-2px)";
+              e.currentTarget.style.boxShadow = "0 8px 20px rgba(15,23,42,0.08)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = "none";
+              e.currentTarget.style.boxShadow = "0 1px 2px rgba(15,23,42,0.04)";
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: "#475569" }}>{w.label}</span>
+              <span style={{ fontSize: 10, fontWeight: 800, padding: "3px 8px", borderRadius: 999, background: w.bg, color: w.accent }}>
+                ACTION
+              </span>
+            </div>
+            <div style={{ fontSize: 28, fontWeight: 900, color: "#0f172a", lineHeight: 1.1, marginBottom: 4 }}>
+              {loading ? "..." : w.value}
+            </div>
+            <div style={{ fontSize: 11.5, color: "#64748b", marginBottom: 8 }}>{w.sub}</div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: w.accent }}>{w.cta}</div>
+          </button>
+        ))}
       </div>
 
       {/* High-Level Business & Conversion Metrics */}
