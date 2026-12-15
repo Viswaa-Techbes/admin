@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { PageHeader, Card, useToast } from "./UI";
-import { apiFetch, RENDER_BACKEND_URL } from "../lib/apiClient";
+import { apiFetch, API_BASE_URL } from "../lib/apiClient";
 
 const STATUS_OPTIONS = [
   { value: "new", label: "New", bg: "#dbeafe", color: "#1d4ed8", border: "#bfdbfe" },
@@ -101,7 +101,7 @@ export function CareersPage() {
   const getResumeHref = (resumeUrl) => {
     if (!resumeUrl) return "#";
     if (/^https?:\/\//i.test(resumeUrl)) return resumeUrl;
-    const base = RENDER_BACKEND_URL.replace(/\/$/, "");
+    const base = API_BASE_URL.replace(/\/$/, "");
     return `${base}${resumeUrl.startsWith("/") ? "" : "/"}${resumeUrl}`;
   };
 

@@ -17,11 +17,11 @@ export function getPrimaryBackendUrl() {
   return envUrl || PRODUCTION_BACKEND_DOMAIN;
 }
 
-export const RENDER_BACKEND_URL = getPrimaryBackendUrl();
-const FETCH_TIMEOUT_MS = 90000;
+export const API_BASE_URL = getPrimaryBackendUrl();
+const FETCH_TIMEOUT_MS = 15000;
 const AUTH_FETCH_TIMEOUT_MS = 35000; // 35s to comfortably accommodate SMTP email dispatch
-const MAX_RETRIES = 3;
-const RETRY_DELAY_MS = 2500;
+const MAX_RETRIES = 2;
+const RETRY_DELAY_MS = 1000;
 
 export function getBackendUrl(path, overrideBaseUrl) {
   const baseUrl = (overrideBaseUrl || getPrimaryBackendUrl()).replace(/\/$/, '');

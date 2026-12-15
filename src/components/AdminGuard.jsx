@@ -13,7 +13,19 @@ export default function AdminGuard({ children }) {
     }
   }, [user, loading, router]);
 
-  if (loading) return <div style={{ padding: 20 }}>Checking authentication…</div>;
+  useEffect(() => {
+    if (!loading) return;
+    const timeout = setTimeout(() => {
+      router.replace('/login');
+    }, 8000);
+    return () => clearTimeout(timeout);
+  }, [loading, router]);
+
+  if (loading) return (
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9', color: '#475569', gap: 12 }}>
+      <div style={{ fontSize: 15, fontWeight: 600 }}>Checking authentication…</div>
+    </div>
+  );
   if (!user) return null;
   return <>{children}</>;
 }

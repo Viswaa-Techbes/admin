@@ -5,7 +5,7 @@ export async function GET() {
   try {
     const { response, payload } = await fetchBackend('/api/health', { retries: 2 });
     return NextResponse.json(
-      { ...payload, backend: 'render', proxy: 'ok' },
+      { ...payload, backend: 'techbes-api', proxy: 'ok' },
       { status: response.status }
     );
   } catch (err) {
@@ -13,7 +13,7 @@ export async function GET() {
       {
         success: false,
         message: err.message || 'Backend unreachable',
-        backend: 'render',
+        backend: 'techbes-api',
       },
       { status: 503 }
     );

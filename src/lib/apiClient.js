@@ -3,7 +3,7 @@
  * which forwards requests to the production backend.
  */
 
-export const RENDER_BACKEND_URL =
+export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ||
   process.env.NEXT_PUBLIC_BACKEND_API_URL ||
   'https://api.techbes.co.in';
@@ -22,7 +22,7 @@ function getClientToken() {
 }
 
 export async function apiFetch(path, options = {}) {
-  const { body, headers = {}, method = 'GET', ...rest } = options;
+  const { body, headers = {}, method = 'GET', timeoutMs = 8000, signal: externalSignal, ...rest } = options;
 
   const clientToken = getClientToken();
   const authHeader = clientToken ? { Authorization: `Bearer ${clientToken}` } : {};
@@ -34,12 +34,21 @@ export async function apiFetch(path, options = {}) {
     document.cookie = `auth-token=${encodeURIComponent(clientToken)}; path=/; max-age=604800; SameSite=Strict${secureFlag}`;
   }
 
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
   let res;
   try {
     res = await fetch(path, {
       method,
       credentials: 'include',
       cache: 'no-store',
+      signal: controller.signal,
       headers: {
         'X-Requested-With': 'XMLHttpRequest',
         'X-CSRF-Protection': '1',
@@ -56,6 +65,9 @@ export async function apiFetch(path, options = {}) {
       ...rest,
     });
   } catch (netErr) {
+    if (netErr.name === 'AbortError') {
+      throw new Error('Request timed out. Please try again.');
+    }
     const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
     const msg = isOffline
       ? 'Network offline. Please check your internet connection.'
@@ -63,6 +75,11 @@ export async function apiFetch(path, options = {}) {
           ? 'Unable to connect to the TechBes admin service. Please check your connection or sign in again.'
           : netErr.message || 'Network request failed');
     throw new Error(msg);
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
   }
 
   let payload = {};
@@ -78,7 +95,7 @@ export async function apiFetch(path, options = {}) {
       (res.status === 401
         ? 'Authentication required. Please log in again.'
         : res.status === 503
-          ? 'Backend is waking up. Please wait and try again.'
+          ? 'Service temporarily unavailable. Please try again.'
           : `Request failed (${res.status})`);
     throw new Error(message);
   }
@@ -88,14 +105,19 @@ export async function apiFetch(path, options = {}) {
 
 /** Ping backend via the Next.js health proxy. */
 export async function wakeBackend() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     await fetch('/api/health', {
       credentials: 'include',
       cache: 'no-store',
+      signal: controller.signal,
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
     });
     return true;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }

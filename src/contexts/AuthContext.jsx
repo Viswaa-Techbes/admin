@@ -67,10 +67,13 @@ export const AuthProvider = ({ children }) => {
   const router = useRouter();
 
   const checkUser = useCallback(async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
     try {
       const res = await fetch('/api/auth/me', {
         credentials: 'include',
         cache: 'no-store',
+        signal: controller.signal,
         headers: {
           'X-Requested-With': 'XMLHttpRequest',
         },
@@ -84,6 +87,7 @@ export const AuthProvider = ({ children }) => {
     } catch {
       setUser(null);
     } finally {
+      clearTimeout(timer);
       setLoading(false);
     }
   }, []);

@@ -24,15 +24,16 @@ export function DashboardPage({ onNavigate }) {
 
   useEffect(() => {
     let ignore = false;
+    const controller = new AbortController();
 
     async function loadDashboard() {
       try {
         setLoading(true);
         const [dashRes, kycRes, quotesRes, careersRes] = await Promise.allSettled([
-          apiFetch("/api/v2/admin/dashboard"),
-          apiFetch("/api/v2/admin/kyc?status=pending"),
-          apiFetch("/api/v2/admin/quotes"),
-          apiFetch("/api/v2/admin/careers"),
+          apiFetch("/api/v2/admin/dashboard", { timeoutMs: 8000, signal: controller.signal }),
+          apiFetch("/api/v2/admin/kyc?status=pending", { timeoutMs: 8000, signal: controller.signal }),
+          apiFetch("/api/v2/admin/quotes", { timeoutMs: 8000, signal: controller.signal }),
+          apiFetch("/api/v2/admin/careers", { timeoutMs: 8000, signal: controller.signal }),
         ]);
 
         if (!ignore) {
@@ -90,6 +91,7 @@ export function DashboardPage({ onNavigate }) {
     loadDashboard();
     return () => {
       ignore = true;
+      controller.abort();
     };
   }, []);
 

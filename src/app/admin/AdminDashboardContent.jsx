@@ -42,7 +42,7 @@ import { QuoteRequestsPage } from "../../components/QuoteRequestsPage";
 import { ApartmentManagementPage } from "../../components/ApartmentManagementPage";
 import { InventoryManagementPage } from "../../components/InventoryManagementPage";
 import { CareersPage } from "../../components/CareersPage";
-import { wakeBackend, apiFetch } from "../../lib/apiClient";
+import { apiFetch } from "../../lib/apiClient";
 
 export default function AdminDashboardContent() {
   const pathname = usePathname();
@@ -50,7 +50,6 @@ export default function AdminDashboardContent() {
   const router = useRouter();
 
   const [mounted, setMounted] = useState(false);
-  const [isWakingUp, setIsWakingUp] = useState(false);
   const [activePage, setActivePage] = useState("dashboard");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -93,37 +92,60 @@ export default function AdminDashboardContent() {
   }, [mounted]);
 
   useEffect(() => {
-    let wakeTimeout = setTimeout(() => {
-      setIsWakingUp(true);
-    }, 4000);
+    let active = true;
+    const controller = new AbortController();
+    const authTimer = setTimeout(() => controller.abort(), 8000);
+
+    const clearStaleSessionAndRedirect = () => {
+      try {
+        localStorage.removeItem('token');
+        localStorage.removeItem('auth-token');
+      } catch (_) {}
+      if (typeof document !== 'undefined') {
+        document.cookie = 'auth-token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
+      }
+      if (active) router.replace('/login');
+    };
 
     async function checkAuth() {
       try {
-        await wakeBackend();
         const localToken = typeof window !== 'undefined' ? (localStorage.getItem('token') || localStorage.getItem('auth-token')) : null;
         if (localToken && typeof document !== 'undefined' && !document.cookie.includes('auth-token=')) {
           document.cookie = `auth-token=${encodeURIComponent(localToken)}; path=/; max-age=604800; SameSite=Lax`;
         }
         const headers = localToken ? { Authorization: `Bearer ${localToken}` } : {};
-        const res = await fetch("/api/auth/me", { credentials: "include", cache: "no-store", headers });
-        clearTimeout(wakeTimeout);
-        if (res.status === 401) {
-          router.replace("/login");
+        const res = await fetch('/api/auth/me', {
+          credentials: 'include',
+          cache: 'no-store',
+          headers,
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          clearStaleSessionAndRedirect();
           return;
         }
         const payload = await res.json();
-        if (payload.user) {
-          setUser(payload.user);
+        if (!payload?.user) {
+          clearStaleSessionAndRedirect();
+          return;
         }
-        setMounted(true);
+        if (active) {
+          setUser(payload.user);
+          setMounted(true);
+        }
       } catch (err) {
-        clearTimeout(wakeTimeout);
-        router.replace("/login");
+        clearStaleSessionAndRedirect();
+      } finally {
+        clearTimeout(authTimer);
       }
     }
     checkAuth();
-    return () => clearTimeout(wakeTimeout);
-  }, []);
+    return () => {
+      active = false;
+      clearTimeout(authTimer);
+      controller.abort();
+    };
+  }, [router]);
 
   useEffect(() => {
     if (!mounted) return;
@@ -208,13 +230,10 @@ export default function AdminDashboardContent() {
   }, [mounted, activePage]);
 
   if (!mounted) return (
-    <div style={{ height: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#f1f5f9", color: "#64748b" }}>
-      <div style={{ fontSize: 16, fontWeight: 500 }}>Loading techbes dashboard...</div>
-      {isWakingUp && (
-        <div style={{ marginTop: 16, padding: "12px 20px", background: "#e0f2fe", color: "#0369a1", borderRadius: 8, fontSize: 13, textAlign: "center", maxWidth: 400, animation: "fadeIn 0.5s ease" }}>
-          <strong>Note:</strong> The backend server is hosted on a free Render instance and is currently waking up from sleep. This usually takes about 60-90 seconds. Please wait...
-        </div>
-      )}
+    <div style={{ height: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#f1f5f9", color: "#475569", gap: 12 }}>
+      <div style={{ width: 32, height: 32, border: "3px solid #cbd5e1", borderTopColor: "#4f46e5", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
+      <div style={{ fontSize: 15, fontWeight: 600 }}>Loading TechBes Admin…</div>
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 
