@@ -2,10 +2,12 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { getPublicApiBaseUrl } from '../lib/apiClient';
+
 const AuthContext = createContext();
 
 const AUTH_TIMEOUT_MS = 30000;
-const DIRECT_BACKEND_URL = 'https://api.techbes.co.in';
+const DIRECT_BACKEND_URL = getPublicApiBaseUrl();
 
 function setAuthTokenCookie(token) {
   if (typeof document !== 'undefined' && token) {
@@ -106,6 +108,9 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify({ email, password }),
       }, 15000);
     } catch (proxyErr) {
+      if (proxyErr.status && proxyErr.status >= 400 && proxyErr.status < 500) {
+        throw proxyErr;
+      }
       console.warn('[Auth] Next.js login proxy attempt encountered issue, attempting direct backend connection:', proxyErr.message);
       // Secondary: Fall back directly to backend API via CORS
       try {
@@ -151,6 +156,9 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify({ tempToken, otp, email }),
       }, 15000);
     } catch (proxyErr) {
+      if (proxyErr.status && proxyErr.status >= 400 && proxyErr.status < 500) {
+        throw proxyErr;
+      }
       console.warn('[Auth] Next.js MFA proxy attempt encountered issue, attempting direct backend verification:', proxyErr.message);
       // Secondary: Fall back directly to backend API via CORS
       try {

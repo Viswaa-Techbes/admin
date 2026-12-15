@@ -42,7 +42,7 @@ import { QuoteRequestsPage } from "../../components/QuoteRequestsPage";
 import { ApartmentManagementPage } from "../../components/ApartmentManagementPage";
 import { InventoryManagementPage } from "../../components/InventoryManagementPage";
 import { CareersPage } from "../../components/CareersPage";
-import { apiFetch } from "../../lib/apiClient";
+import { apiFetch, getPublicApiBaseUrl } from "../../lib/apiClient";
 
 export default function AdminDashboardContent() {
   const pathname = usePathname();
@@ -63,7 +63,7 @@ export default function AdminDashboardContent() {
     if (!mounted) return;
     
     // Connect to Socket.io backend for real-time dashboard updates
-    const socket = io(process.env.NEXT_PUBLIC_API_BASE_URL || window.location.origin || "", {
+    const socket = io(getPublicApiBaseUrl(), {
       path: "/socket.io",
       transports: ["websocket", "polling"]
     });

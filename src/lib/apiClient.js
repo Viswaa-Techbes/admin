@@ -3,10 +3,30 @@
  * which forwards requests to the production backend.
  */
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  process.env.NEXT_PUBLIC_BACKEND_API_URL ||
-  'https://api.techbes.co.in';
+const PRODUCTION_API_URL = 'https://api.techbes.co.in';
+
+export function getPublicApiBaseUrl() {
+  const envUrl =
+    process.env.NEXT_PUBLIC_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_API_URL ||
+    '';
+
+  const isLocalEnv = !envUrl || envUrl.includes('localhost') || envUrl.includes('127.0.0.1');
+
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    const isBrowserLocal = host === 'localhost' || host === '127.0.0.1';
+    if (!isBrowserLocal && isLocalEnv) {
+      return PRODUCTION_API_URL;
+    }
+  } else if (process.env.NODE_ENV === 'production' && isLocalEnv) {
+    return PRODUCTION_API_URL;
+  }
+
+  return envUrl || PRODUCTION_API_URL;
+}
+
+export const API_BASE_URL = getPublicApiBaseUrl();
 
 function getClientToken() {
   if (typeof window === 'undefined') return '';

@@ -81,11 +81,17 @@ export async function fetchBackend(
 
   // Define candidate base URLs for dual-target resilience (production domain + internal loopback)
   const primaryUrl = getPrimaryBackendUrl();
-  const candidateBases = [primaryUrl];
-  if (primaryUrl.startsWith('https://')) {
+  const candidateBases = [];
+  if (process.env.NODE_ENV === 'production' && primaryUrl.startsWith('https://')) {
     candidateBases.push('http://127.0.0.1:5000');
-  } else if (!primaryUrl.includes('api.techbes.co.in')) {
-    candidateBases.push(PRODUCTION_BACKEND_DOMAIN);
+    candidateBases.push(primaryUrl);
+  } else {
+    candidateBases.push(primaryUrl);
+    if (primaryUrl.startsWith('https://')) {
+      candidateBases.push('http://127.0.0.1:5000');
+    } else if (!primaryUrl.includes('api.techbes.co.in')) {
+      candidateBases.push(PRODUCTION_BACKEND_DOMAIN);
+    }
   }
 
   let lastError = null;
