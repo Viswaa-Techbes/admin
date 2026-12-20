@@ -1,5 +1,5 @@
 import React from "react";
-import { GridIcon, UsersIcon, HardHatIcon, BriefcaseIcon, WrenchIcon, CreditCardIcon, MapPinIcon, BellIcon, ChartIcon, SettingsIcon, SearchIcon, BuildingIcon } from "./Icons";
+import { GridIcon, UsersIcon, HardHatIcon, BriefcaseIcon, WrenchIcon, CreditCardIcon, MapPinIcon, BellIcon, ChartIcon, SettingsIcon, SearchIcon, BuildingIcon, ServerIcon } from "./Icons";
 import { Avatar } from "./UI";
 
 export const NAV_ITEMS = [
@@ -42,6 +42,7 @@ export const NAV_ITEMS = [
   { id: "analytics-main", label: "→ Main Website", icon: <ChartIcon />, isSub: true },
   { id: "analytics-members", label: "→ Members Portal", icon: <ChartIcon />, isSub: true },
   { id: "analytics-skills", label: "→ Skills Portal", icon: <ChartIcon />, isSub: true },
+  { id: "system-monitor", label: "System Monitor", icon: <ServerIcon /> },
   { id: "settings", label: "Settings", icon: <SettingsIcon /> },
 ];
 
@@ -111,6 +112,7 @@ export function Sidebar({ active, setActive, collapsed, setCollapsed, user, onLo
         { id: "analytics-main", label: "Visitor Analytics", icon: <ChartIcon /> },
         { id: "addresses", label: "Service Areas", icon: <MapPinIcon /> },
         { id: "notifications", label: "Notifications", icon: <BellIcon /> },
+        { id: "system-monitor", label: "System Monitor", icon: <ServerIcon /> },
         { id: "settings", label: "System Settings", icon: <SettingsIcon /> }
       ]
     }
@@ -389,6 +391,7 @@ export function TopNavbar({ page, notifCount, user, onLogout, onNotifClick, onMe
     "analytics-members": "Members Portal Analytics",
     "analytics-skills": "Skills Portal Analytics",
     "cctv-masterclass": "CCTV Masterclass",
+    "system-monitor": "System Monitor",
     settings: "System Settings",
   };
 

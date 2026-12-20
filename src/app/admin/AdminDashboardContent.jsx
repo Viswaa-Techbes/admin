@@ -42,6 +42,7 @@ import { QuoteRequestsPage } from "../../components/QuoteRequestsPage";
 import { ApartmentManagementPage } from "../../components/ApartmentManagementPage";
 import { InventoryManagementPage } from "../../components/InventoryManagementPage";
 import { CareersPage } from "../../components/CareersPage";
+import { SystemMonitorPage } from "../../components/SystemMonitorPage";
 import { apiFetch, getPublicApiBaseUrl } from "../../lib/apiClient";
 
 export default function AdminDashboardContent() {
@@ -194,6 +195,7 @@ export default function AdminDashboardContent() {
       else if (path.includes('/admin/payments') || path.includes('/admin/finance')) setActivePage('payments');
       else if (path.includes('/admin/addresses')) setActivePage('addresses');
       else if (path.includes('/admin/notifications')) setActivePage('notifications');
+      else if (path.includes('/admin/system-monitor')) setActivePage('system-monitor');
       else if (path.includes('/admin/settings')) setActivePage('settings');
       else if (path === '/admin' || path === '/admin/') setActivePage('dashboard');
     };
@@ -281,6 +283,7 @@ export default function AdminDashboardContent() {
     reports: '/admin/reports',
     addresses: '/admin/addresses',
     notifications: '/admin/notifications',
+    'system-monitor': '/admin/system-monitor',
     settings: '/admin/settings',
   };
 
@@ -320,6 +323,7 @@ export default function AdminDashboardContent() {
     "analytics-members": <DomainAnalyticsPage domain="members.techbes.co.in" title="Members Portal Analytics" />,
     "analytics-skills": <DomainAnalyticsPage domain="skills.techbes.co.in" title="Skills Portal Analytics" />,
     "kyc-approvals": <KycApprovalsPage />,
+    "system-monitor": <SystemMonitorPage />,
     settings: <SettingsPage />,
     catalog: <CategoryManagementPage />,
     inventory: <InventoryManagementPage />,
