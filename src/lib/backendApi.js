@@ -109,7 +109,7 @@ export async function fetchBackend(
 
         const contentType = response.headers.get('content-type') || '';
         const isPdf = contentType.includes('application/pdf');
-        const isBinary = isPdf || contentType.includes('application/octet-stream');
+        const isBinary = isPdf || contentType.includes('spreadsheetml') || contentType.includes('ms-excel') || contentType.includes('application/vnd.openxmlformats') || contentType.includes('application/octet-stream');
 
         let payload = {};
         if (isBinary) {

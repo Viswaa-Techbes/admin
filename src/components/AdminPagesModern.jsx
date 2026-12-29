@@ -2941,13 +2941,116 @@ export function AttendancePage() {
   const [loadingDaily, setLoadingDaily] = useState(true);
   const [errorDaily, setErrorDaily] = useState("");
 
-  const [view, setView] = useState("table"); // 'table' | 'calendar'
+  const [view, setView] = useState("table"); // 'table' | 'weekly' | 'calendar'
   const [viewDate, setViewDate] = useState(new Date());
-  const [matrixData, setMatrixData] = useState({ daysInMonth: 30, staff: [] });
+  const [matrixData, setMatrixData] = useState({ daysInMonth: 30, dayHeaders: [], staff: [] });
   const [loadingMatrix, setLoadingMatrix] = useState(false);
+
+  // Search & Weekly Report state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [weekStart, setWeekStart] = useState(() => {
+    const d = new Date();
+    const dow = d.getDay();
+    const diff = dow === 0 ? -6 : 1 - dow;
+    d.setDate(d.getDate() + diff);
+    return d.toISOString().slice(0, 10);
+  });
+  const [weeklyData, setWeeklyData] = useState({ weekDates: [], employees: [] });
+  const [loadingWeekly, setLoadingWeekly] = useState(false);
+
+  // Employee Click Overview Modal
+  const [overviewEmpId, setOverviewEmpId] = useState(null);
+  const [overviewData, setOverviewData] = useState(null);
+  const [loadingOverview, setLoadingOverview] = useState(false);
+  const [exportingAtt, setExportingAtt] = useState(false);
 
   const [lightboxSelfie, setLightboxSelfie] = useState(null);
   const [shiftDetailModal, setShiftDetailModal] = useState(null);
+
+  const getShortDay = (dateStr) => {
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return "";
+    const [y, m, d] = dateStr.split("-").map(Number);
+    return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(Date.UTC(y, m - 1, d)).getUTCDay()] || "";
+  };
+
+  const getFullDay = (dateStr) => {
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return "";
+    const [y, m, d] = dateStr.split("-").map(Number);
+    return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(Date.UTC(y, m - 1, d)).getUTCDay()] || "";
+  };
+
+  const loadEmployeeOverview = useCallback(async (uid, m = viewDate.getMonth() + 1, y = viewDate.getFullYear()) => {
+    if (!uid) return;
+    try {
+      setLoadingOverview(true);
+      const res = await apiFetch(`/api/v2/admin/attendance/employee/${uid}/overview?month=${m}&year=${y}`);
+      setOverviewData(res?.data || null);
+    } catch (err) {
+      console.error("Failed to load employee overview:", err);
+      setOverviewData(null);
+    } finally {
+      setLoadingOverview(false);
+    }
+  }, [viewDate]);
+
+  const openEmployeeOverview = (uid) => {
+    if (!uid) return;
+    setOverviewEmpId(uid);
+    loadEmployeeOverview(uid, viewDate.getMonth() + 1, viewDate.getFullYear());
+  };
+
+  const loadWeeklyReport = useCallback(async (q = searchQuery, ws = weekStart) => {
+    try {
+      setLoadingWeekly(true);
+      const res = await apiFetch(
+        `/api/v2/admin/attendance/weekly-search?q=${encodeURIComponent(q)}&weekStart=${encodeURIComponent(ws)}`
+      );
+      if (res?.data) setWeeklyData(res.data);
+    } catch (err) {
+      console.error("Failed to load weekly attendance report:", err);
+    } finally {
+      setLoadingWeekly(false);
+    }
+  }, [searchQuery, weekStart]);
+
+  const shiftWeek = (daysOffset) => {
+    const [y, m, d] = weekStart.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + daysOffset));
+    setWeekStart(dt.toISOString().slice(0, 10));
+  };
+
+  const handleExportAttendanceExcel = async () => {
+    try {
+      setExportingAtt(true);
+      const m = viewDate.getMonth() + 1;
+      const y = viewDate.getFullYear();
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("token") || localStorage.getItem("auth-token")
+          : null;
+      const res = await fetch(`/api/v2/admin/attendance/export?month=${m}&year=${y}`, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Export failed (${res.status})`);
+      const blob = await res.blob();
+      const monthName = viewDate.toLocaleString("default", { month: "long" });
+      const filename = `TechBes_Attendance_${monthName}_${y}.xlsx`;
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Attendance export error:", err);
+      alert(err.message || "Failed to export attendance Excel");
+    } finally {
+      setExportingAtt(false);
+    }
+  };
 
   const loadDailyAttendance = useCallback(async (dateStr = selectedDate) => {
     try {
@@ -3003,10 +3106,34 @@ export function AttendancePage() {
     }
   }, [view, viewDate, loadMonthlyMatrix]);
 
+  useEffect(() => {
+    if (view === "weekly") {
+      loadWeeklyReport(searchQuery, weekStart);
+    }
+  }, [view, searchQuery, weekStart, loadWeeklyReport]);
+
+  useEffect(() => {
+    if (overviewEmpId) {
+      loadEmployeeOverview(overviewEmpId, viewDate.getMonth() + 1, viewDate.getFullYear());
+    }
+  }, [overviewEmpId, viewDate, loadEmployeeOverview]);
+
   const currentMonthName = viewDate.toLocaleString("default", { month: "long", year: "numeric" });
+  const MONTH_LIST = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const changeMonth = (offset) => {
     setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() + offset, 1));
   };
+  const filteredDailyList = dailyList.filter((r) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      (r.name || "").toLowerCase().includes(q) ||
+      (r.employeeCode || "").toLowerCase().includes(q) ||
+      (r.employeeId || "").toLowerCase().includes(q) ||
+      (r.mobileNumber || "").toLowerCase().includes(q)
+    );
+  });
+  const selectedDayName = getFullDay(selectedDate);
 
   const renderShiftCell = (record, time, selfieUrl, location, label) => {
     const hasCoords = location && location.lat != null && location.lng != null;
@@ -3066,17 +3193,58 @@ export function AttendancePage() {
         title="Attendance & Shift Verification"
         subtitle="Automatic session-based attendance verified with live selfie, timing & GPS"
         actions={
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             {view === "table" && (
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                style={{ padding: "7px 12px", borderRadius: 10, border: "1px solid #cbd5e1", fontSize: 13, fontWeight: 600 }}
-              />
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  style={{ padding: "7px 10px", borderRadius: 10, border: "1px solid #cbd5e1", fontSize: 13, fontWeight: 600 }}
+                />
+                <span style={{ padding: "6px 10px", borderRadius: 8, background: "#e0e7ff", color: "#3730a3", fontWeight: 800, fontSize: 12 }}>
+                  {selectedDayName}
+                </span>
+              </div>
             )}
-            <button type="button" onClick={() => setView("table")} style={pillButton(view === "table")}>Table View</button>
-            <button type="button" onClick={() => setView("calendar")} style={pillButton(view === "calendar")}>Monthly Calendar</button>
+            <select
+              value={viewDate.getMonth()}
+              onChange={(e) => setViewDate(new Date(viewDate.getFullYear(), Number(e.target.value), 1))}
+              style={{ padding: "7px 10px", borderRadius: 10, border: "1px solid #cbd5e1", background: "#fff", fontSize: 12.5, fontWeight: 600 }}
+            >
+              {MONTH_LIST.map((mn, idx) => (
+                <option key={mn} value={idx}>{mn}</option>
+              ))}
+            </select>
+            <select
+              value={viewDate.getFullYear()}
+              onChange={(e) => setViewDate(new Date(Number(e.target.value), viewDate.getMonth(), 1))}
+              style={{ padding: "7px 10px", borderRadius: 10, border: "1px solid #cbd5e1", background: "#fff", fontSize: 12.5, fontWeight: 600 }}
+            >
+              {[viewDate.getFullYear() - 2, viewDate.getFullYear() - 1, viewDate.getFullYear(), viewDate.getFullYear() + 1].filter((v, i, a) => a.indexOf(v) === i).map((yr) => (
+                <option key={yr} value={yr}>{yr}</option>
+              ))}
+            </select>
+            <button type="button" onClick={() => setView("table")} style={pillButton(view === "table")}>Daily Table</button>
+            <button type="button" onClick={() => setView("weekly")} style={pillButton(view === "weekly")}>Weekly Report</button>
+            <button type="button" onClick={() => setView("calendar")} style={pillButton(view === "calendar")}>Monthly Matrix</button>
+            <button
+              type="button"
+              onClick={handleExportAttendanceExcel}
+              disabled={exportingAtt}
+              style={{
+                padding: "7px 14px",
+                borderRadius: 10,
+                border: "none",
+                background: exportingAtt ? "#94a3b8" : "linear-gradient(135deg,#17365D,#4472C4)",
+                color: "#fff",
+                fontWeight: 700,
+                fontSize: 12.5,
+                cursor: exportingAtt ? "not-allowed" : "pointer",
+              }}
+            >
+              {exportingAtt ? "Exporting..." : "Export Excel"}
+            </button>
           </div>
         }
       />
@@ -3101,6 +3269,167 @@ export function AttendancePage() {
         </Card>
       </div>
 
+      {/* Employee Search Bar (Name / Employee ID → Weekly Report) */}
+      <Card style={{ padding: "12px 16px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", background: "#f8fafc" }}>
+        <input
+          type="text"
+          placeholder="Search Employee Name or ID (e.g. TECH-1001) to view complete weekly report..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && searchQuery.trim()) {
+              setView("weekly");
+              loadWeeklyReport(searchQuery, weekStart);
+            }
+          }}
+          style={{
+            flex: 1,
+            minWidth: 260,
+            padding: "8px 14px",
+            borderRadius: 10,
+            border: "1px solid #cbd5e1",
+            background: "#fff",
+            fontSize: 13,
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => { setView("weekly"); loadWeeklyReport(searchQuery, weekStart); }}
+          style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: "#4f46e5", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}
+        >
+          View Weekly Report
+        </button>
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => { setSearchQuery(""); if (view === "weekly") loadWeeklyReport("", weekStart); }}
+            style={{ padding: "8px 12px", borderRadius: 10, border: "1px solid #cbd5e1", background: "#fff", color: "#475569", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+          >
+            Clear
+          </button>
+        )}
+        <span style={{ fontSize: 11.5, color: "#64748b" }}>
+          Tip: Click any employee name to open their full <strong>Employee Overview</strong>.
+        </span>
+      </Card>
+
+      {view === "weekly" && (
+        <Card style={{ padding: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
+            <SectionHeader title={`Weekly Attendance Report (${weeklyData.weekStart || weekStart} to ${weeklyData.weekEnd || ""})`} />
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <button type="button" onClick={() => shiftWeek(-7)} style={{ ...pillButton(false), padding: "5px 10px" }}>← Prev Week</button>
+              <button
+                type="button"
+                onClick={() => {
+                  const d = new Date();
+                  const dow = d.getDay();
+                  d.setDate(d.getDate() + (dow === 0 ? -6 : 1 - dow));
+                  setWeekStart(d.toISOString().slice(0, 10));
+                }}
+                style={{ ...pillButton(false), padding: "5px 10px" }}
+              >
+                This Week
+              </button>
+              <button type="button" onClick={() => shiftWeek(7)} style={{ ...pillButton(false), padding: "5px 10px" }}>Next Week →</button>
+            </div>
+          </div>
+
+          {loadingWeekly ? (
+            <div style={{ padding: 30, textAlign: "center", color: "#64748b" }}>Loading weekly report...</div>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                <thead>
+                  <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+                    <th style={{ padding: "10px 12px", textAlign: "left", minWidth: 160 }}>Employee (Click for Overview)</th>
+                    {(weeklyData.weekDates || []).map((wd) => (
+                      <th
+                        key={wd.date}
+                        style={{
+                          padding: "8px 6px",
+                          textAlign: "center",
+                          minWidth: 92,
+                          background: wd.day === "Sunday" ? "#ffe4e6" : "#f8fafc",
+                          color: wd.day === "Sunday" ? "#991b1b" : "#334155",
+                        }}
+                      >
+                        <div style={{ fontWeight: 800, fontSize: 11.5 }}>{wd.dayShort}</div>
+                        <div style={{ fontSize: 10.5, fontWeight: 500, color: "#64748b" }}>{wd.date.slice(5)}</div>
+                      </th>
+                    ))}
+                    <th style={{ padding: "8px 8px", textAlign: "center" }}>Present</th>
+                    <th style={{ padding: "8px 8px", textAlign: "center" }}>Total Hrs</th>
+                    <th style={{ padding: "8px 8px", textAlign: "center" }}>Avg/Day</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(weeklyData.employees || []).map((emp) => (
+                    <tr key={emp.userId} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                      <td style={{ padding: "10px 12px" }}>
+                        <button
+                          type="button"
+                          onClick={() => openEmployeeOverview(emp.userId)}
+                          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 800, color: "#4f46e5", fontSize: 13, textAlign: "left", textDecoration: "underline" }}
+                        >
+                          {emp.name}
+                        </button>
+                        <div style={{ fontSize: 11, color: "#64748b" }}>
+                          {emp.employeeCode || emp.employeeId || "—"} • {String(emp.role || "").toUpperCase()}
+                        </div>
+                      </td>
+                      {(emp.days || []).map((d) => {
+                        const isP = d.status === "present";
+                        const isF = d.status === "future";
+                        return (
+                          <td
+                            key={d.date}
+                            style={{
+                              padding: "6px 4px",
+                              textAlign: "center",
+                              background: d.day === "Sunday" ? "#fff1f2" : "#fff",
+                            }}
+                          >
+                            <span
+                              style={{
+                                display: "inline-block",
+                                padding: "3px 8px",
+                                borderRadius: 6,
+                                fontSize: 10.5,
+                                fontWeight: 800,
+                                background: isP ? "#dcfce7" : isF ? "#f1f5f9" : "#fee2e2",
+                                color: isP ? "#15803d" : isF ? "#94a3b8" : "#b91c1c",
+                              }}
+                            >
+                              {isP ? "P" : isF ? "—" : "A"}
+                            </span>
+                            {isP && (
+                              <div style={{ fontSize: 10, color: "#334155", marginTop: 2, fontWeight: 600 }}>
+                                {d.workingHours}h
+                              </div>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td style={{ padding: "8px", textAlign: "center", fontWeight: 800, color: "#059669" }}>{emp.presentDays}d</td>
+                      <td style={{ padding: "8px", textAlign: "center", fontWeight: 700 }}>{emp.totalHours}h</td>
+                      <td style={{ padding: "8px", textAlign: "center", fontWeight: 600, color: "#475569" }}>{emp.averageHoursPerDay}h</td>
+                    </tr>
+                  ))}
+                  {(!weeklyData.employees || weeklyData.employees.length === 0) && (
+                    <tr>
+                      <td colSpan={11} style={{ padding: 28, textAlign: "center", color: "#94a3b8" }}>
+                        No employees matched your search.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
       {view === "calendar" && (
         <Card style={{ padding: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
@@ -3122,20 +3451,46 @@ export function AttendancePage() {
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
                 <thead>
                   <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                    <th style={{ padding: "8px 8px", textAlign: "left", minWidth: 130, position: "sticky", left: 0, background: "#f8fafc" }}>Staff Member</th>
-                    {Array.from({ length: matrixData.daysInMonth || 30 }, (_, i) => i + 1).map((d) => (
-                      <th key={d} style={{ padding: "4px 2px", textAlign: "center", minWidth: 22, color: "#64748b", fontSize: 10.5 }}>{d}</th>
-                    ))}
-                    <th style={{ padding: "6px 6px", textAlign: "center", minWidth: 52 }}>Present</th>
-                    <th style={{ padding: "6px 6px", textAlign: "center", minWidth: 56 }}>Hours</th>
+                    <th rowSpan={2} style={{ padding: "8px 8px", textAlign: "left", minWidth: 145, position: "sticky", left: 0, background: "#f8fafc", zIndex: 2 }}>Staff Member</th>
+                    {Array.from({ length: matrixData.daysInMonth || 30 }, (_, i) => i + 1).map((d) => {
+                      const dStr = `${matrixData.year || viewDate.getFullYear()}-${String(matrixData.month || (viewDate.getMonth() + 1)).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+                      const ds = getShortDay(dStr);
+                      const isSun = ds === "Sun";
+                      return (
+                        <th key={`num-${d}`} style={{ padding: "4px 2px", textAlign: "center", minWidth: 26, background: isSun ? "#ffe4e6" : "#f8fafc", color: isSun ? "#991b1b" : "#334155", fontSize: 10.5, fontWeight: 800 }}>
+                          {d}
+                        </th>
+                      );
+                    })}
+                    <th rowSpan={2} style={{ padding: "6px 6px", textAlign: "center", minWidth: 52 }}>Present</th>
+                    <th rowSpan={2} style={{ padding: "6px 6px", textAlign: "center", minWidth: 56 }}>Hours</th>
+                  </tr>
+                  <tr style={{ background: "#f1f5f9", borderBottom: "1px solid #e2e8f0" }}>
+                    {Array.from({ length: matrixData.daysInMonth || 30 }, (_, i) => i + 1).map((d) => {
+                      const dStr = `${matrixData.year || viewDate.getFullYear()}-${String(matrixData.month || (viewDate.getMonth() + 1)).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+                      const ds = getShortDay(dStr);
+                      const isSun = ds === "Sun";
+                      return (
+                        <th key={`day-${d}`} style={{ padding: "2px 1px", textAlign: "center", fontSize: 9, fontWeight: 700, background: isSun ? "#fecdd3" : "#f1f5f9", color: isSun ? "#991b1b" : "#64748b" }}>
+                          {ds}
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody>
                   {(matrixData.staff || []).map((emp) => (
                     <tr key={emp.userId} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                      <td style={{ padding: "6px 8px", fontWeight: 700, color: "#0f172a", position: "sticky", left: 0, background: "#fff" }}>
-                        <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 125 }}>{emp.name}</div>
-                        <div style={{ fontSize: 9.5, color: "#64748b", textTransform: "uppercase" }}>{emp.role}</div>
+                      <td style={{ padding: "6px 8px", fontWeight: 700, color: "#0f172a", position: "sticky", left: 0, background: "#fff", zIndex: 1 }}>
+                        <button
+                          type="button"
+                          onClick={() => openEmployeeOverview(emp.userId)}
+                          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 700, color: "#4f46e5", fontSize: 12, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 135, textDecoration: "underline" }}
+                          title="Click to open Employee Overview"
+                        >
+                          {emp.name}
+                        </button>
+                        <div style={{ fontSize: 9.5, color: "#64748b", textTransform: "uppercase" }}>{emp.employeeCode || emp.role}</div>
                       </td>
                       {Array.from({ length: matrixData.daysInMonth || 30 }, (_, i) => String(i + 1).padStart(2, "0")).map((dayKey) => {
                         const cell = emp.days?.[dayKey];
@@ -3198,18 +3553,32 @@ export function AttendancePage() {
       )}
 
       {view === "table" && (
-        <DataCard loading={loadingDaily} error={errorDaily} empty={!dailyList.length} emptyText="No approved staff found.">
+        <DataCard loading={loadingDaily} error={errorDaily} empty={!filteredDailyList.length} emptyText="No matching staff found.">
           <TableWrapper
-            headers={["Staff Member & ID", "Role", "Status", "Login (Selfie + Time + GPS)", "Logout (Selfie + Time + GPS)", "Total Hours", "Details"]}
-            rows={dailyList.map((record) => {
+            headers={["Staff Member & ID", "Date / Day", "Role", "Status", "Login (Selfie + Time + GPS)", "Logout (Selfie + Time + GPS)", "Total Hours", "Details"]}
+            rows={filteredDailyList.map((record) => {
               const isPresent = record.status === "present";
+              const dayShort = record.dayShort || getShortDay(record.date || selectedDate);
               return (
                 <tr key={record.id || record.userId} style={{ borderBottom: "1px solid #f1f5f9" }}>
                   <td style={TD_STYLE}>
-                    <div style={{ fontWeight: 700, color: "#0f172a" }}>{record.name}</div>
+                    <button
+                      type="button"
+                      onClick={() => openEmployeeOverview(record.userId)}
+                      style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 800, color: "#4f46e5", fontSize: 13.5, textAlign: "left", textDecoration: "underline" }}
+                      title="Click to open Employee Overview"
+                    >
+                      {record.name}
+                    </button>
                     <div style={{ fontSize: 11, color: "#64748b" }}>
-                      {record.employeeCode || "—"} {record.mobileNumber ? `• ${record.mobileNumber}` : ""}
+                      {record.employeeCode || record.employeeId || "—"} {record.mobileNumber ? `• ${record.mobileNumber}` : ""}
                     </div>
+                  </td>
+                  <td style={TD_STYLE}>
+                    <div style={{ fontWeight: 700, color: "#0f172a", fontSize: 12 }}>{record.date || selectedDate}</div>
+                    <span style={{ fontSize: 10.5, fontWeight: 800, padding: "2px 6px", borderRadius: 5, background: dayShort === "Sun" ? "#ffe4e6" : "#e0e7ff", color: dayShort === "Sun" ? "#991b1b" : "#3730a3" }}>
+                      {record.day || getFullDay(record.date || selectedDate)}
+                    </span>
                   </td>
                   <td style={TD_STYLE}>
                     <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>{record.role}</div>
@@ -3313,6 +3682,134 @@ export function AttendancePage() {
               ))}
             </div>
           </div>
+        </Modal>
+      )}
+
+      {overviewEmpId && (
+        <Modal
+          open={true}
+          onClose={() => { setOverviewEmpId(null); setOverviewData(null); }}
+          title={overviewData?.employee ? `Employee Overview — ${overviewData.employee.name} (${overviewData.period?.monthName} ${overviewData.period?.year})` : "Employee Overview"}
+          width="min(900px, 96%)"
+        >
+          {loadingOverview ? (
+            <div style={{ padding: 40, textAlign: "center", color: "#64748b" }}>Loading employee overview...</div>
+          ) : !overviewData ? (
+            <div style={{ padding: 30, textAlign: "center", color: "#ef4444" }}>Unable to load overview data.</div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+              {/* Header Info */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, padding: 14, borderRadius: 12, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                <div>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: "#0f172a" }}>{overviewData.employee?.name}</div>
+                  <div style={{ fontSize: 12, color: "#64748b" }}>
+                    ID: {overviewData.employee?.employeeCode || overviewData.employee?.employeeId || "—"} • {String(overviewData.employee?.role || "").toUpperCase()} • {overviewData.employee?.mobileNumber}
+                  </div>
+                </div>
+                <span style={{
+                  padding: "4px 12px", borderRadius: 99, fontSize: 11.5, fontWeight: 800,
+                  background: overviewData.employee?.travelAllowanceEnabled ? "#dcfce7" : "#f1f5f9",
+                  color: overviewData.employee?.travelAllowanceEnabled ? "#15803d" : "#64748b",
+                }}>
+                  Travel Allowance: {overviewData.employee?.travelAllowanceEnabled ? "ENABLED" : "DISABLED"}
+                </span>
+              </div>
+
+              {/* Attendance & Task KPI Cards */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
+                <div style={{ padding: 14, borderRadius: 12, background: "#ecfdf5", border: "1px solid #a7f3d0" }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "#065f46", textTransform: "uppercase" }}>Days Attended</div>
+                  <div style={{ fontSize: 24, fontWeight: 900, color: "#059669", marginTop: 4 }}>{overviewData.attendance?.daysAttended || 0}d</div>
+                  <div style={{ fontSize: 11, color: "#047857" }}>Absent: {overviewData.attendance?.absentDays || 0}d</div>
+                </div>
+                <div style={{ padding: 14, borderRadius: 12, background: "#eff6ff", border: "1px solid #bfdbfe" }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "#1e40af", textTransform: "uppercase" }}>Completed Works</div>
+                  <div style={{ fontSize: 24, fontWeight: 900, color: "#1d4ed8", marginTop: 4 }}>{overviewData.tasks?.totalCompleted || 0}</div>
+                  <div style={{ fontSize: 11, color: "#1e40af" }}>This month: {overviewData.tasks?.monthlyCompleted || 0}</div>
+                </div>
+                <div style={{ padding: 14, borderRadius: 12, background: "#fefce8", border: "1px solid #fde047" }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "#854d0e", textTransform: "uppercase" }}>Total Hours</div>
+                  <div style={{ fontSize: 24, fontWeight: 900, color: "#a16207", marginTop: 4 }}>{overviewData.attendance?.totalWorkingHours || 0}h</div>
+                  <div style={{ fontSize: 11, color: "#854d0e" }}>{overviewData.period?.monthName} {overviewData.period?.year}</div>
+                </div>
+                <div style={{ padding: 14, borderRadius: 12, background: "#f5f3ff", border: "1px solid #ddd6fe" }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "#5b21b6", textTransform: "uppercase" }}>Avg Hours / Day</div>
+                  <div style={{ fontSize: 24, fontWeight: 900, color: "#6d28d9", marginTop: 4 }}>{overviewData.attendance?.averageWorkingHoursPerDay || 0}h</div>
+                  <div style={{ fontSize: 11, color: "#5b21b6" }}>Per attended day</div>
+                </div>
+              </div>
+
+              {/* Allowances Paid So Far: Weekly / Monthly / Yearly */}
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 800, color: "#17365D", textTransform: "uppercase", marginBottom: 8 }}>
+                  Allowances Summary (Approved / Claimed)
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+                  {[
+                    { title: "Weekly Allowance", sub: `${overviewData.allowances?.weekRange?.start || ""} to ${overviewData.allowances?.weekRange?.end || ""}`, bucket: overviewData.allowances?.weekly },
+                    { title: `Monthly (${overviewData.period?.monthName})`, sub: `${overviewData.allowances?.monthly?.entries || 0} entries`, bucket: overviewData.allowances?.monthly },
+                    { title: `Yearly (${overviewData.period?.year})`, sub: `${overviewData.allowances?.yearly?.entries || 0} entries`, bucket: overviewData.allowances?.yearly },
+                  ].map((item) => (
+                    <div key={item.title} style={{ padding: 14, borderRadius: 12, background: "#fff", border: "1px solid #e2e8f0" }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: "#334155" }}>{item.title}</div>
+                      <div style={{ fontSize: 22, fontWeight: 900, color: "#17365D", marginTop: 4 }}>
+                        ₹{Number(item.bucket?.paidApproved || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                        Review: ₹{Number(item.bucket?.approved || 0).toFixed(2)} • Claimed: ₹{Number(item.bucket?.claimed || 0).toFixed(2)}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: "#94a3b8" }}>{item.sub}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Daily Working Hours Breakdown */}
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 800, color: "#17365D", textTransform: "uppercase", marginBottom: 8 }}>
+                  Daily Working Hours Breakdown — {overviewData.period?.monthName} {overviewData.period?.year}
+                </div>
+                <div style={{ maxHeight: 280, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 10 }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                    <thead style={{ position: "sticky", top: 0, background: "#f8fafc" }}>
+                      <tr style={{ borderBottom: "1px solid #e2e8f0" }}>
+                        <th style={{ padding: "8px 10px", textAlign: "left" }}>Date</th>
+                        <th style={{ padding: "8px 10px", textAlign: "left" }}>Day</th>
+                        <th style={{ padding: "8px 10px", textAlign: "center" }}>Status</th>
+                        <th style={{ padding: "8px 10px", textAlign: "center" }}>Login</th>
+                        <th style={{ padding: "8px 10px", textAlign: "center" }}>Logout</th>
+                        <th style={{ padding: "8px 10px", textAlign: "right" }}>Hours</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(overviewData.attendance?.dailyBreakdown || []).map((row) => (
+                        <tr key={row.date} style={{ borderBottom: "1px solid #f1f5f9", background: row.day === "Sunday" ? "#fff1f2" : "#fff" }}>
+                          <td style={{ padding: "6px 10px", fontWeight: 600 }}>{row.date}</td>
+                          <td style={{ padding: "6px 10px", color: row.day === "Sunday" ? "#991b1b" : "#475569" }}>{row.dayShort}</td>
+                          <td style={{ padding: "6px 10px", textAlign: "center" }}>
+                            <span style={{
+                              padding: "2px 8px", borderRadius: 99, fontSize: 10.5, fontWeight: 700,
+                              background: row.status === "present" ? "#dcfce7" : row.status === "future" ? "#f1f5f9" : "#fee2e2",
+                              color: row.status === "present" ? "#15803d" : row.status === "future" ? "#94a3b8" : "#b91c1c",
+                            }}>
+                              {row.status === "present" ? "PRESENT" : row.status === "future" ? "—" : "ABSENT"}
+                            </span>
+                          </td>
+                          <td style={{ padding: "6px 10px", textAlign: "center" }}>
+                            {row.loginTime ? new Date(row.loginTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}
+                          </td>
+                          <td style={{ padding: "6px 10px", textAlign: "center" }}>
+                            {row.logoutTime ? new Date(row.logoutTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}
+                          </td>
+                          <td style={{ padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>{row.workingHours || 0}h</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
         </Modal>
       )}
 

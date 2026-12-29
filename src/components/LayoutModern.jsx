@@ -14,6 +14,7 @@ export const NAV_ITEMS = [
   { id: "amc", label: "AMC Management", icon: <BriefcaseIcon /> },
   // ─── Field Operations ─────────────────────────────────────────────────────
   { id: "expenses", label: "Technician Expenses", icon: <CreditCardIcon /> },
+  { id: "allowances", label: "Allowances", icon: <CreditCardIcon /> },
   { id: "kyc-approvals", label: "Technician KYC Approvals", icon: <UsersIcon /> },
   { id: "cancellations", label: "Cancellations", icon: <BellIcon /> },
   { id: "tech-performance", label: "Technician Performance", icon: <ChartIcon /> },
@@ -83,6 +84,7 @@ export function Sidebar({ active, setActive, collapsed, setCollapsed, user, onLo
       items: [
         { id: "members", label: "Employees & Roles", icon: <HardHatIcon /> },
         { id: "attendance", label: "Attendance & Shifts", icon: <MapPinIcon /> },
+        { id: "allowances", label: "Allowances", icon: <CreditCardIcon /> },
         { id: "kyc-approvals", label: "KYC & Onboarding", icon: <UsersIcon /> },
         { id: "tech-performance", label: "Performance", icon: <ChartIcon /> },
         { id: "reviews", label: "Technician Reviews", icon: <ChartIcon /> },
@@ -362,6 +364,7 @@ export function TopNavbar({ page, notifCount, user, onLogout, onNotifClick, onMe
     jobs: "Projects",
     "service-requests": "Work Orders & Bookings",
     expenses: "Technician Expenses",
+    allowances: "Travel & Daily Allowances",
     cancellations: "Cancellations",
     "tech-performance": "Technician Performance",
     penalties: "Penalties",

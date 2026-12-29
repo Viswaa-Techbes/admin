@@ -36,6 +36,7 @@ import DomainAnalyticsPage from "../../components/analytics/DomainAnalyticsPage"
 import MainSiteAnalyticsDashboard from "../../components/analytics/MainSiteAnalyticsDashboard";
 import { WorksheetsPage } from "../../components/WorksheetsPage";
 import { KycApprovalsPage } from "../../components/KycApprovalsPage";
+import { AllowancesPage } from "../../components/AllowancesPage";
 import { AmcManagementPage } from "../../components/AmcManagementPage";
 import { CctvMasterclassPage } from "../../components/CctvMasterclassPage";
 import { QuoteRequestsPage } from "../../components/QuoteRequestsPage";
@@ -173,6 +174,7 @@ export default function AdminDashboardContent() {
       else if (path.includes('/admin/inventory')) setActivePage('inventory');
       else if (path.includes('/admin/cctv-pricing')) setActivePage('cctv-pricing');
       else if (path.includes('/admin/expenses')) setActivePage('expenses');
+      else if (path.includes('/admin/allowances')) setActivePage('allowances');
       else if (path.includes('/admin/tracking')) setActivePage('tracking');
       else if (path.includes('/admin/attendance')) setActivePage('attendance');
       else if (path.includes('/admin/tech-performance') || path.includes('/admin/performance')) setActivePage('tech-performance');
@@ -260,6 +262,7 @@ export default function AdminDashboardContent() {
     inventory: '/admin/inventory',
     'cctv-pricing': '/admin/cctv-pricing',
     expenses: '/admin/expenses',
+    allowances: '/admin/allowances',
     tracking: '/admin/tracking',
     attendance: '/admin/attendance',
     'tech-performance': '/admin/tech-performance',
@@ -301,6 +304,7 @@ export default function AdminDashboardContent() {
     jobs: <ProjectsPage />,
     "service-requests": <ServiceRequestsPage />,
     expenses: <TechnicianExpensesPage />,
+    allowances: <AllowancesPage />,
     cancellations: <CancellationsPage />,
     "tech-performance": <TechPerformancePage />,
     penalties: <PenaltiesPage />,
